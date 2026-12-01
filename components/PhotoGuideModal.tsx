@@ -63,7 +63,7 @@ export default function PhotoGuideModal({ isOpen, onClose }: PhotoGuideModalProp
             <p className="text-xs text-gray-300 leading-relaxed">
               Take a crisp camera photograph of a{" "}
               <strong className="text-white">physical, embossed Braille document</strong>.
-              Digital Braille screenshots, flat Braille fonts, PDF exports, or 2D graphics lack
+              Digital Braille screenshots, flat Braille fonts, or 2D graphics lack
               real 3D depth and cannot be recognized accurately.
             </p>
           </div>
