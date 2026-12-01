@@ -343,7 +343,7 @@ export default function Dashboard() {
               <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">How to use</h3>
               <ol className="flex flex-col gap-4">
                 {[
-                  { step: "1", icon: "📷", title: "Upload a real Braille photo", desc: "Click the upload area and select a real camera photograph of a physical embossed Braille page (JPG, PNG, WebP, TIFF or BMP). Screenshots and digital graphics are not supported." },
+                  { step: "1", icon: "📷", title: "Upload a real Braille photo", desc: "Click the upload area and select a real camera photograph of a physical embossed Braille page (JPG, PNG, WebP, TIFF or BMP). Digital Braille screenshots and 2D graphics are not supported." },
                   { step: "2", icon: "📐", title: "Adjust the corner markers", desc: "Drag the four blue corner handles to align with the edges of the Braille page for accurate perspective correction." },
                   {
                     step: "3",

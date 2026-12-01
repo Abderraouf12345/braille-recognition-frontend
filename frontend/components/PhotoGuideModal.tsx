@@ -68,8 +68,8 @@ export default function PhotoGuideModal({ isOpen, onClose }: PhotoGuideModalProp
             <p className="text-xs text-gray-300 leading-relaxed">
               Take a crisp camera photograph of a{" "}
               <strong className="text-white">physical, embossed Braille document</strong>.
-              Screenshots, digital Braille fonts, PDF exports, or flat graphics lack real 3D depth
-              and cannot be recognized accurately.
+              Digital Braille screenshots, flat Braille fonts, PDF exports, or 2D graphics lack
+              real 3D depth and cannot be recognized accurately.
             </p>
           </div>
 
@@ -182,7 +182,7 @@ export default function PhotoGuideModal({ isOpen, onClose }: PhotoGuideModalProp
               ✓ All 4 corners visible
             </span>
             <span className="px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/25 text-rose-300">
-              ✕ No screenshots or direct flash
+              ✕ No digital Braille screenshots or direct flash
             </span>
           </div>
         </div>
