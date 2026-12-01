@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Info, X, Mail, Loader2, RotateCcw, HelpCircle } from "lucide-react";
+import { Info, X, Mail, Loader2, RotateCcw, HelpCircle, Camera } from "lucide-react";
 import ImageWorkspace from "@/components/ImageWorkspace";
 import LightDial from "@/components/LightDial";
 import ResultsPanel from "@/components/ResultsPanel";
 import VideoGuideModal from "@/components/VideoGuideModal";
+import PhotoGuideModal from "@/components/PhotoGuideModal";
+import PhotoRequirementsBanner from "@/components/PhotoRequirementsBanner";
 import { optimizeImageForUpload } from "@/utils/imageCompressor";
 import { getOrCreateDeviceId } from "@/lib/clientDevice";
 import { saveUserScanToSupabase, updateScanResultsInSupabase } from "@/lib/supabase";
@@ -25,6 +27,8 @@ export default function Dashboard() {
   const [overlayImage, setOverlayImage] = useState<string | null>(null);
   const [showAbout, setShowAbout] = useState(false);
   const [showVideoGuide, setShowVideoGuide] = useState(false);
+  const [showPhotoGuide, setShowPhotoGuide] = useState(false);
+  const [showRequirementsBanner, setShowRequirementsBanner] = useState(true);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Four-corner selection fits screen; Result overlay allows full-page scrolling
@@ -174,6 +178,15 @@ export default function Dashboard() {
           )}
 
           <button
+            onClick={() => setShowPhotoGuide(true)}
+            className="flex items-center gap-2 text-sm text-gray-400 hover:text-emerald-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl shrink-0"
+            title="View supported image types and lighting requirements"
+          >
+            <Camera className="w-4 h-4" />
+            Photo Guide
+          </button>
+
+          <button
             onClick={() => setShowVideoGuide(true)}
             className="flex items-center gap-2 text-sm text-gray-400 hover:text-purple-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl shrink-0"
             title="Watch full-screen video demonstration"
@@ -191,6 +204,14 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      {/* ── Photo & Lighting Requirements (visible before image upload) ── */}
+      {!imageFile && showRequirementsBanner && (
+        <PhotoRequirementsBanner
+          onOpenGuide={() => setShowPhotoGuide(true)}
+          onDismiss={() => setShowRequirementsBanner(false)}
+        />
+      )}
 
       <div className={`flex-1 flex flex-col lg:flex-row gap-6 min-h-0 ${isCornerSelectionMode ? "lg:overflow-hidden" : ""
         }`}>
@@ -332,7 +353,7 @@ export default function Dashboard() {
               <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4">How to use</h3>
               <ol className="flex flex-col gap-4">
                 {[
-                  { step: "1", icon: "📷", title: "Upload a Braille image", desc: "Click the upload area and select a clear photo of a Braille page (JPG, PNG, WebP, TIFF or BMP)." },
+                  { step: "1", icon: "📷", title: "Upload a real Braille photo", desc: "Click the upload area and select a real camera photograph of a physical embossed Braille page (JPG, PNG, WebP, TIFF or BMP). Screenshots and digital graphics are not supported." },
                   { step: "2", icon: "📐", title: "Adjust the corner markers", desc: "Drag the four blue corner handles to align with the edges of the Braille page for accurate perspective correction." },
                   {
                     step: "3",
@@ -433,6 +454,12 @@ export default function Dashboard() {
       <VideoGuideModal
         isOpen={showVideoGuide}
         onClose={() => setShowVideoGuide(false)}
+      />
+
+      {/* ── Photo & Lighting Requirements Modal ── */}
+      <PhotoGuideModal
+        isOpen={showPhotoGuide}
+        onClose={() => setShowPhotoGuide(false)}
       />
     </div>
   );
