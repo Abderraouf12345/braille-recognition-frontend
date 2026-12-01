@@ -56,15 +56,10 @@ export default function PhotoGuideModal({ isOpen, onClose }: PhotoGuideModalProp
         <div className="p-5 space-y-5">
           {/* 1. Real Photographs Only */}
           <div className="bg-gray-950/70 border border-gray-800 rounded-xl p-4">
-            <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-              <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Camera className="w-4 h-4 text-blue-400" />
-                1. Upload Real Photographs Only
-              </h3>
-              <span className="text-[11px] font-mono text-gray-400 bg-gray-800/80 border border-gray-700 px-2 py-0.5 rounded-md">
-                JPG · PNG · WebP · TIFF · BMP
-              </span>
-            </div>
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2 mb-2">
+              <Camera className="w-4 h-4 text-blue-400" />
+              1. Upload Real Photographs Only
+            </h3>
             <p className="text-xs text-gray-300 leading-relaxed">
               Take a crisp camera photograph of a{" "}
               <strong className="text-white">physical, embossed Braille document</strong>.
