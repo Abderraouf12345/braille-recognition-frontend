@@ -372,9 +372,6 @@ export default function ImageWorkspace({
           <span className="text-gray-600 text-sm mt-2">
             JPG, PNG, WebP, TIFF, BMP
           </span>
-          <span className="text-gray-500 text-xs mt-1 text-center px-4">
-            Real camera photos only · Consistent single-direction light
-          </span>
           <input
             type="file"
             className="hidden"

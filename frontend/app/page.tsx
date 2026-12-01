@@ -7,7 +7,6 @@ import LightDial from "@/components/LightDial";
 import ResultsPanel from "@/components/ResultsPanel";
 import VideoGuideModal from "@/components/VideoGuideModal";
 import PhotoGuideModal from "@/components/PhotoGuideModal";
-import PhotoRequirementsBanner from "@/components/PhotoRequirementsBanner";
 import { optimizeImageForUpload } from "@/utils/imageCompressor";
 import { getOrCreateDeviceId } from "@/lib/clientDevice";
 import { saveUserScanToSupabase, updateScanResultsInSupabase } from "@/lib/supabase";
@@ -28,7 +27,6 @@ export default function Dashboard() {
   const [showAbout, setShowAbout] = useState(false);
   const [showVideoGuide, setShowVideoGuide] = useState(false);
   const [showPhotoGuide, setShowPhotoGuide] = useState(false);
-  const [showRequirementsBanner, setShowRequirementsBanner] = useState(true);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Four-corner selection fits screen; Result overlay allows full-page scrolling
@@ -204,14 +202,6 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
-
-      {/* ── Photo & Lighting Requirements (visible before image upload) ── */}
-      {!imageFile && showRequirementsBanner && (
-        <PhotoRequirementsBanner
-          onOpenGuide={() => setShowPhotoGuide(true)}
-          onDismiss={() => setShowRequirementsBanner(false)}
-        />
-      )}
 
       <div className={`flex-1 flex flex-col lg:flex-row gap-6 min-h-0 ${isCornerSelectionMode ? "lg:overflow-hidden" : ""
         }`}>
