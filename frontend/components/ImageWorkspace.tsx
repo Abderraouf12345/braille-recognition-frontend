@@ -381,7 +381,10 @@ export default function ImageWorkspace({
               e.target.value = "";
               if (!file) return;
 
-              if (!file.type.startsWith("image/")) {
+              const isValidImage =
+                file.type.startsWith("image/") ||
+                /\.(tiff?|jpe?g|png|webp|bmp)$/i.test(file.name);
+              if (!isValidImage) {
                 alert(
                   `❌ Invalid file type: "${file.type || "unknown"}"\n\n` +
                     "Only image files are accepted (JPG, PNG, WebP, TIFF, BMP)."
