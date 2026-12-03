@@ -352,7 +352,7 @@ export default function ImageWorkspace({
   };
 
   return (
-    <div className="w-full h-full min-h-0 flex flex-col bg-gray-900 rounded-2xl overflow-visible border border-gray-800 shadow-2xl relative p-2 sm:p-3">
+    <div className="w-full h-full min-h-0 flex flex-col bg-gray-900 rounded-2xl overflow-visible border border-gray-800 shadow-2xl relative p-1.5 sm:p-3">
       {isOptimizing ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8">
           <Loader2 className="w-12 h-12 text-blue-400 animate-spin mb-4" />
@@ -364,7 +364,7 @@ export default function ImageWorkspace({
           </span>
         </div>
       ) : !imageUrl ? (
-        <label className="flex-1 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-800/50 transition-colors rounded-xl border border-dashed border-gray-800 hover:border-gray-700">
+        <label className="flex-1 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-800/50 transition-colors rounded-xl border border-dashed border-gray-800 hover:border-gray-700 py-10 px-4 sm:py-0">
           <Upload className="w-12 h-12 text-gray-500 mb-4" />
           <span className="text-gray-300 font-medium">
             Click to upload Braille Image
@@ -405,7 +405,7 @@ export default function ImageWorkspace({
           />
         </label>
       ) : overlayImage ? (
-        <div className="relative w-full flex items-center justify-center bg-black p-4 rounded-xl border border-gray-800 shadow-2xl">
+        <div className="relative w-full flex items-center justify-center bg-black p-2 sm:p-4 rounded-xl border border-gray-800 shadow-2xl">
           <div className="relative w-full flex flex-col items-center justify-center">
             <img
               src={overlayImage}
@@ -604,30 +604,38 @@ export default function ImageWorkspace({
               })}
 
               {/* ── High-Precision Zoom Magnifier Loupe ── */}
-              {loupe.visible && (
-                <div
-                  className="absolute pointer-events-none rounded-full shadow-[0_0_25px_rgba(0,0,0,0.8),0_0_15px_rgba(59,130,246,0.6)] border-2 border-blue-400 bg-gray-950 overflow-hidden flex items-center justify-center animate-in fade-in zoom-in duration-100"
-                  style={{
-                    zIndex: 40,
-                    width: "120px",
-                    height: "120px",
-                    left: `${loupe.x}px`,
-                    top: `${loupe.y - 85}px`,
-                    transform: "translate(-50%, -50%)",
-                  }}
-                >
-                  <canvas
-                    ref={loupeCanvasRef}
-                    width={120}
-                    height={120}
-                    className="w-full h-full"
-                  />
-                  {/* Badge displaying coordinate info */}
-                  <span className="absolute bottom-1 bg-black/75 text-blue-300 text-[9px] px-1.5 py-0.5 rounded-full font-mono border border-blue-500/30">
-                    2.5× Zoom
-                  </span>
-                </div>
-              )}
+              {loupe.visible && (() => {
+                const containerW = containerRef.current?.clientWidth || 0;
+                const clampedLeft = containerW
+                  ? Math.max(64, Math.min(containerW - 64, loupe.x))
+                  : loupe.x;
+                const clampedTop = loupe.y < 145 ? loupe.y + 85 : loupe.y - 85;
+
+                return (
+                  <div
+                    className="absolute pointer-events-none rounded-full shadow-[0_0_25px_rgba(0,0,0,0.8),0_0_15px_rgba(59,130,246,0.6)] border-2 border-blue-400 bg-gray-950 overflow-hidden flex items-center justify-center animate-in fade-in zoom-in duration-100"
+                    style={{
+                      zIndex: 40,
+                      width: "120px",
+                      height: "120px",
+                      left: `${clampedLeft}px`,
+                      top: `${clampedTop}px`,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                  >
+                    <canvas
+                      ref={loupeCanvasRef}
+                      width={120}
+                      height={120}
+                      className="w-full h-full"
+                    />
+                    {/* Badge displaying coordinate info */}
+                    <span className="absolute bottom-1 bg-black/75 text-blue-300 text-[9px] px-1.5 py-0.5 rounded-full font-mono border border-blue-500/30">
+                      2.5× Zoom
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
