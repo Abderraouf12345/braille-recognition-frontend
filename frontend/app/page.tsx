@@ -31,6 +31,8 @@ export default function Dashboard() {
 
   // Four-corner selection fits screen; Result overlay allows full-page scrolling
   const isCornerSelectionMode = Boolean(imageFile && !overlayImage);
+  // On mobile (< lg), hide controls during/after extraction so only photo + results are shown
+  const isMobileResultsView = isProcessing || Boolean(overlayImage);
 
   const handleReset = () => {
     if (abortControllerRef.current) {
@@ -227,55 +229,64 @@ export default function Dashboard() {
         <div className={`w-full lg:w-[420px] xl:w-[460px] flex flex-col gap-2.5 sm:gap-3 lg:gap-[1.5vh] shrink-0 lg:pr-2 custom-scrollbar ${isCornerSelectionMode ? "lg:h-full lg:overflow-y-auto" : ""
           }`}>
 
-          <LightDial angle={lightAngle} setAngle={setLightAngle} />
+          {/* Controls: hidden on mobile (< lg) during/after extraction; always visible on desktop (lg:) */}
+          <div className={`flex-col gap-2.5 sm:gap-3 lg:gap-[1.5vh] ${isMobileResultsView ? "hidden lg:flex" : "flex"}`}>
+            <LightDial angle={lightAngle} setAngle={setLightAngle} />
 
-          <div className="bg-gray-800 p-3 sm:p-4 lg:p-[1.5vh] rounded-2xl border border-gray-700 shadow-xl shrink-0">
-            <h3 className="text-gray-400 text-xs sm:text-sm font-medium mb-2 sm:mb-2.5 lg:mb-[1vh]">Translation Language</h3>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full bg-gray-900 border border-gray-700 text-gray-200 text-xs sm:text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block p-2.5 sm:p-3 lg:p-[1.2vh] outline-none"
-            >
-              <option value="arabic">Arabic — عربي</option>
-              <option value="french">French — Français</option>
-              <option value="english_g1">English G1 — Grade 1 (literal)</option>
-              <option value="english_g2">English G2 — Grade 2 (contrac.)</option>
-              <option value="russian">Russian — Русский</option>
-              <option value="chinese">Chinese — 中文</option>
-              <option value="shuangpin">Shuangpin — 汉语双拼盲文</option>
-              <option value="raw">Braille Unicode Only (No Dictionary)</option>
-            </select>
-          </div>
+            <div className="bg-gray-800 p-3 sm:p-4 lg:p-[1.5vh] rounded-2xl border border-gray-700 shadow-xl shrink-0">
+              <h3 className="text-gray-400 text-xs sm:text-sm font-medium mb-2 sm:mb-2.5 lg:mb-[1vh]">Translation Language</h3>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-700 text-gray-200 text-xs sm:text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block p-2.5 sm:p-3 lg:p-[1.2vh] outline-none"
+              >
+                <option value="arabic">Arabic — عربي</option>
+                <option value="french">French — Français</option>
+                <option value="english_g1">English G1 — Grade 1 (literal)</option>
+                <option value="english_g2">English G2 — Grade 2 (contrac.)</option>
+                <option value="russian">Russian — Русский</option>
+                <option value="chinese">Chinese — 中文</option>
+                <option value="shuangpin">Shuangpin — 汉语双拼盲文</option>
+                <option value="raw">Braille Unicode Only (No Dictionary)</option>
+              </select>
+            </div>
 
-          <div className="shrink-0">
-            <button
-              onClick={handleProcess}
-              disabled={!imageFile || isProcessing || corners.length !== 4}
-              className="w-full relative overflow-hidden group bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed text-white py-3 lg:py-[1.4vh] rounded-2xl shadow-[0_0_20px_rgba(59,130,246,0.3)] transition-all font-semibold text-sm sm:text-base lg:text-lg flex items-center justify-center space-x-3"
-            >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="w-6 h-6 animate-spin" />
-                  <span>Extracting & Translating...</span>
-                </>
-              ) : (
-                <span>Extract & Translate</span>
+            <div className="shrink-0">
+              <button
+                onClick={handleProcess}
+                disabled={!imageFile || isProcessing || corners.length !== 4}
+                className="w-full relative overflow-hidden group bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed text-white py-3 lg:py-[1.4vh] rounded-2xl shadow-[0_0_20px_rgba(59,130,246,0.3)] transition-all font-semibold text-sm sm:text-base lg:text-lg flex items-center justify-center space-x-3"
+              >
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-6 h-6 animate-spin" />
+                    <span>Extracting & Translating...</span>
+                  </>
+                ) : (
+                  <span>Extract & Translate</span>
+                )}
+              </button>
+              {error && (
+                <p className="text-red-400 text-sm mt-2 bg-red-900/20 p-2.5 rounded-lg border border-red-800">
+                  {error}
+                </p>
               )}
-            </button>
-            {error && (
-              <p className="text-red-400 text-sm mt-2 bg-red-900/20 p-2.5 rounded-lg border border-red-800">
-                {error}
-              </p>
-            )}
+            </div>
           </div>
 
-          <div className={results.braille || results.arabic ? "order-first lg:order-none" : ""}>
-            <ResultsPanel
-              braille={results.braille}
-              arabic={results.arabic}
-              language={language}
-            />
-          </div>
+          {/* Mobile-only loading indicator while controls are hidden during processing */}
+          {isProcessing && (
+            <div className="lg:hidden bg-gray-900 border border-blue-500/30 rounded-2xl p-4 flex items-center justify-center gap-3 text-blue-300 text-sm font-medium shadow-lg">
+              <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
+              <span>Extracting &amp; Translating...</span>
+            </div>
+          )}
+
+          <ResultsPanel
+            braille={results.braille}
+            arabic={results.arabic}
+            language={language}
+          />
 
         </div>
       </div>
