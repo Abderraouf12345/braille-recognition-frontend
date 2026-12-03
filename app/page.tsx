@@ -150,64 +150,64 @@ export default function Dashboard() {
   };
 
   return (
-    <div className={`min-h-screen bg-gray-950 text-gray-100 p-4 sm:p-5 lg:p-6 flex flex-col font-sans selection:bg-blue-500/30 ${isCornerSelectionMode ? "lg:h-screen lg:max-h-screen lg:overflow-hidden" : ""
+    <div className={`min-h-screen bg-gray-950 text-gray-100 p-2.5 sm:p-5 lg:p-6 flex flex-col font-sans selection:bg-blue-500/30 ${isCornerSelectionMode ? "lg:h-screen lg:max-h-screen lg:overflow-hidden" : ""
       }`}>
       {/* ── Top Header ── */}
-      <header className="mb-4 flex items-start justify-between gap-4 shrink-0">
+      <header className="mb-3 sm:mb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-4 shrink-0">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
+            <h1 className="text-xl sm:text-3xl font-bold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
               Braille Recognition
             </h1>
           </div>
-          <p className="text-gray-500 text-xs sm:text-sm mt-1">AI-powered Braille recognition &amp; multi-language translation</p>
+          <p className="text-gray-500 text-xs sm:text-sm mt-0.5 sm:mt-1">AI-powered Braille recognition &amp; multi-language translation</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
           {imageFile && (
             <button
               onClick={handleReset}
-              className="flex items-center gap-2 text-sm text-gray-400 hover:text-red-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl shrink-0"
+              className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-400 hover:text-red-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl shrink-0"
               title="Clear image and start over"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               New Image
             </button>
           )}
 
           <button
             onClick={() => setShowPhotoGuide(true)}
-            className="flex items-center gap-2 text-sm text-gray-400 hover:text-emerald-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl shrink-0"
+            className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-400 hover:text-emerald-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl shrink-0"
             title="View supported image types and lighting requirements"
           >
-            <Camera className="w-4 h-4" />
+            <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             Photo Guide
           </button>
 
           <button
             onClick={() => setShowVideoGuide(true)}
-            className="flex items-center gap-2 text-sm text-gray-400 hover:text-purple-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl shrink-0"
+            className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-400 hover:text-purple-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl shrink-0"
             title="Watch full-screen video demonstration"
           >
-            <HelpCircle className="w-4 h-4" />
+            <HelpCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             How to use?
           </button>
 
           <button
             onClick={() => setShowAbout(true)}
-            className="flex items-center gap-2 text-sm text-gray-400 hover:text-blue-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-2 rounded-xl shrink-0"
+            className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-400 hover:text-blue-400 transition-colors bg-gray-800 hover:bg-gray-700 border border-gray-700 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl shrink-0"
           >
-            <Info className="w-4 h-4" />
+            <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             About
           </button>
         </div>
       </header>
 
-      <div className={`flex-1 flex flex-col lg:flex-row gap-6 min-h-0 ${isCornerSelectionMode ? "lg:overflow-hidden" : ""
+      <div className={`flex-1 flex flex-col lg:flex-row gap-3.5 sm:gap-5 lg:gap-6 min-h-0 ${isCornerSelectionMode ? "lg:overflow-hidden" : ""
         }`}>
 
         {/* Left Side: Workspace */}
-        <div className={`flex-1 flex flex-col relative ${isCornerSelectionMode ? "min-h-[420px] lg:min-h-0 h-full" : "min-h-[500px]"
+        <div className={`flex-1 flex flex-col relative ${isCornerSelectionMode ? "h-[62dvh] min-h-[380px] lg:min-h-0 lg:h-full" : "min-h-[300px] sm:min-h-[420px] lg:min-h-[500px]"
           }`}>
           <ImageWorkspace
             imageFile={imageFile}
@@ -224,7 +224,7 @@ export default function Dashboard() {
         </div>
 
         {/* Right Side: Controls & Results */}
-        <div className={`w-full lg:w-[420px] xl:w-[460px] flex flex-col gap-2.5 sm:gap-3 lg:gap-[1.5vh] shrink-0 pr-1 lg:pr-2 custom-scrollbar ${isCornerSelectionMode ? "lg:h-full lg:overflow-y-auto" : ""
+        <div className={`w-full lg:w-[420px] xl:w-[460px] flex flex-col gap-2.5 sm:gap-3 lg:gap-[1.5vh] shrink-0 lg:pr-2 custom-scrollbar ${isCornerSelectionMode ? "lg:h-full lg:overflow-y-auto" : ""
           }`}>
 
           <LightDial angle={lightAngle} setAngle={setLightAngle} />
@@ -251,7 +251,7 @@ export default function Dashboard() {
             <button
               onClick={handleProcess}
               disabled={!imageFile || isProcessing || corners.length !== 4}
-              className="w-full relative overflow-hidden group bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2.5 sm:py-3 lg:py-[1.4vh] rounded-2xl shadow-[0_0_20px_rgba(59,130,246,0.3)] transition-all font-semibold text-sm sm:text-base lg:text-lg flex items-center justify-center space-x-3"
+              className="w-full relative overflow-hidden group bg-gradient-to-br from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed text-white py-3 lg:py-[1.4vh] rounded-2xl shadow-[0_0_20px_rgba(59,130,246,0.3)] transition-all font-semibold text-sm sm:text-base lg:text-lg flex items-center justify-center space-x-3"
             >
               {isProcessing ? (
                 <>
@@ -269,11 +269,13 @@ export default function Dashboard() {
             )}
           </div>
 
-          <ResultsPanel
-            braille={results.braille}
-            arabic={results.arabic}
-            language={language}
-          />
+          <div className={results.braille || results.arabic ? "order-first lg:order-none" : ""}>
+            <ResultsPanel
+              braille={results.braille}
+              arabic={results.arabic}
+              language={language}
+            />
+          </div>
 
         </div>
       </div>
