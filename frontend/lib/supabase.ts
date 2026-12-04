@@ -27,8 +27,8 @@ export interface ScanSession {
 }
 
 /**
- * Finds the next sequential extraction number ("Extraction 1", "Extraction 2", ...)
- * inside the user's Supabase folder, ignoring any legacy folders.
+ * Finds the next sequential extraction number across both legacy ("Extraction N")
+ * and timestamped ("YYYY-MM-DD_HH-mm-ss_Extraction-N") folders.
  */
 async function getNextExtractionNumber(userFolder: string): Promise<number> {
   try {
@@ -40,7 +40,7 @@ async function getNextExtractionNumber(userFolder: string): Promise<number> {
 
     let maxNum = 0;
     for (const item of data) {
-      const match = item.name.match(/^Extraction\s+(\d+)$/i);
+      const match = item.name.match(/Extraction[-_\s]+(\d+)$/i);
       if (match) {
         const n = parseInt(match[1], 10);
         if (n > maxNum) maxNum = n;
@@ -50,6 +50,13 @@ async function getNextExtractionNumber(userFolder: string): Promise<number> {
   } catch {
     return 1;
   }
+}
+
+/**
+ * Formats an ISO date into "YYYY-MM-DD_HH-mm-ss" (UTC) for chronological sorting.
+ */
+function formatTimestampForFolder(date: Date = new Date()): string {
+  return date.toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "-");
 }
 
 /**
@@ -106,8 +113,10 @@ export async function saveUserScanToSupabase(
       ? `users/${meta.deviceId.replace(/[^a-zA-Z0-9_-]/g, "_")}`
       : "users/anonymous";
 
+    const now = new Date();
     const extractionNumber = await getNextExtractionNumber(userFolder);
-    const extractionFolder = `${userFolder}/Extraction ${extractionNumber}`;
+    const timePrefix = formatTimestampForFolder(now);
+    const extractionFolder = `${userFolder}/${timePrefix}_Extraction-${extractionNumber}`;
 
     const imagePath = `${extractionFolder}/scan.${fileExt}`;
     const metaPath = `${extractionFolder}/metadata.json`;
