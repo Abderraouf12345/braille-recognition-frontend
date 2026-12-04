@@ -26,6 +26,11 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  X,
+  FileText,
+  FileJson,
+  Image as ImageIcon,
+  ScanLine,
 } from "lucide-react";
 
 interface VisitorRecord {
@@ -76,6 +81,16 @@ interface VisitorsResponse {
   page: number;
   pageSize: number;
   totalPages: number;
+}
+
+interface ExtractionItem {
+  folderName: string;
+  extractionNumber: number;
+  timestampLabel: string | null;
+  scanUrl: string | null;
+  overlayUrl: string | null;
+  resultUrl: string | null;
+  metadataUrl: string | null;
 }
 
 function formatDuration(secondsRaw?: string | number): string {
@@ -241,6 +256,10 @@ export default function AdminDashboard() {
   const [pageSize, setPageSize] = useState<number>(50);
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
   const [isResetting, setIsResetting] = useState<boolean>(false);
+  const [viewerDeviceId, setViewerDeviceId] = useState<string | null>(null);
+  const [viewerExtractions, setViewerExtractions] = useState<ExtractionItem[]>([]);
+  const [viewerLoading, setViewerLoading] = useState<boolean>(false);
+  const [viewerError, setViewerError] = useState<string | null>(null);
 
   // Debounce ref for search
   const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -333,6 +352,29 @@ export default function AdminDashboard() {
     e.preventDefault();
     if (!adminKey.trim()) return;
     fetchStats(adminKey.trim());
+  }
+
+  async function openUserExtractions(deviceId: string) {
+    setViewerDeviceId(deviceId);
+    setViewerExtractions([]);
+    setViewerError(null);
+    setViewerLoading(true);
+    try {
+      const params = new URLSearchParams({
+        key: adminKey,
+        deviceId,
+      });
+      const res = await fetch(`/api/admin/extractions?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP error ${res.status}`);
+      }
+      setViewerExtractions(data.extractions || []);
+    } catch (err: any) {
+      setViewerError(err.message || "Failed to load user extractions.");
+    } finally {
+      setViewerLoading(false);
+    }
   }
 
   async function executeResetDatabase() {
@@ -1067,21 +1109,17 @@ export default function AdminDashboard() {
                                   <span>{isActive ? "Active User" : "Passive Visitor"}</span>
                                 </span>
 
-                                {/* Direct Link to user's scans in Supabase (shown only if user has extractions) */}
-                                {extractions > 0 && cleanDevId && (
-                                  <a
-                                    href={`https://supabase.com/dashboard/project/dihqttparfhiodwppsco/storage/files/buckets/braille-uploads?path=users%2F${encodeURIComponent(
-                                      cleanDevId
-                                    )}`}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                {/* 1-Click Extraction Viewer Modal Trigger (shown only if user has extractions) */}
+                                {extractions > 0 && cleanDevId && v.deviceId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openUserExtractions(v.deviceId!)}
                                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-medium bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white border border-blue-500/30 transition-all hover:scale-105"
-                                    title="Open this user's uploaded images and metadata directly in Supabase"
+                                    title="View all extractions and open Scan, Overlay, Result, or Metadata directly in a new tab"
                                   >
                                     <Folder className="w-3 h-3 text-blue-400" />
                                     <span>View Scans ({extractions})</span>
-                                    <ExternalLink className="w-2.5 h-2.5 text-blue-400" />
-                                  </a>
+                                  </button>
                                 )}
 
                                 {isActive && (
@@ -1316,6 +1354,146 @@ export default function AdminDashboard() {
                   </>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1-Click Extraction Files Viewer Modal */}
+      {viewerDeviceId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={() => setViewerDeviceId(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[85vh] flex flex-col bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-5 border-b border-slate-800 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Folder className="w-4 h-4 text-blue-400 shrink-0" />
+                  <span>User Extractions</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                  {viewerDeviceId}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={`https://supabase.com/dashboard/project/dihqttparfhiodwppsco/storage/files/buckets/braille-uploads?path=users%2F${encodeURIComponent(
+                    viewerDeviceId.replace(/[^a-zA-Z0-9_-]/g, "_")
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                  title="Open raw folder in Supabase Storage"
+                >
+                  <span>Supabase</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setViewerDeviceId(null)}
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+                  aria-label="Close extractions viewer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto space-y-3 custom-scrollbar">
+              {viewerLoading ? (
+                <div className="py-12 text-center text-slate-400 text-xs flex items-center justify-center gap-2">
+                  <RefreshCw className="w-4 h-4 animate-spin text-blue-400" />
+                  <span>Loading extraction files...</span>
+                </div>
+              ) : viewerError ? (
+                <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  {viewerError}
+                </div>
+              ) : viewerExtractions.length === 0 ? (
+                <div className="py-10 text-center text-slate-500 text-xs">
+                  No extraction folders found in Supabase for this device.
+                </div>
+              ) : (
+                viewerExtractions.map((item) => (
+                  <div
+                    key={item.folderName}
+                    className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-slate-700 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-semibold text-white">
+                          Extraction #{item.extractionNumber || "?"}
+                        </span>
+                        {item.timestampLabel && (
+                          <span className="text-[10px] font-mono text-slate-400 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-md">
+                            {item.timestampLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] font-mono text-slate-500 truncate mt-0.5">
+                        {item.folderName}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+                      {item.scanUrl && (
+                        <a
+                          href={item.scanUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 hover:text-white border border-blue-500/30 transition-colors"
+                        >
+                          <ImageIcon className="w-3 h-3" />
+                          <span>Scan</span>
+                        </a>
+                      )}
+                      {item.overlayUrl ? (
+                        <a
+                          href={item.overlayUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 hover:text-white border border-emerald-500/30 transition-colors"
+                        >
+                          <ScanLine className="w-3 h-3" />
+                          <span>Overlay</span>
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] text-slate-600 bg-slate-900/60 border border-slate-800/80">
+                          No Overlay
+                        </span>
+                      )}
+                      {item.resultUrl && (
+                        <a
+                          href={item.resultUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 hover:text-white border border-amber-500/30 transition-colors"
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>Result</span>
+                        </a>
+                      )}
+                      {item.metadataUrl && (
+                        <a
+                          href={item.metadataUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-purple-600/20 hover:bg-purple-600/35 text-purple-300 hover:text-white border border-purple-500/30 transition-colors"
+                        >
+                          <FileJson className="w-3 h-3" />
+                          <span>Metadata</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
