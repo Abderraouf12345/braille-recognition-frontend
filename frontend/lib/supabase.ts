@@ -21,39 +21,103 @@ export interface ScanUploadMetadata {
 
 export interface ScanSession {
   userFolder: string;
-  baseFileName: string;
+  extractionFolder: string;
   metaPath: string;
   payload: any;
 }
 
 /**
- * Uploads initial scan image + starting metadata to Supabase.
- * Returns a ScanSession object so results can be updated once translation finishes.
+ * Finds the next sequential extraction number ("Extraction 1", "Extraction 2", ...)
+ * inside the user's Supabase folder, ignoring any legacy folders.
+ */
+async function getNextExtractionNumber(userFolder: string): Promise<number> {
+  try {
+    const { data, error } = await supabase.storage
+      .from("braille-uploads")
+      .list(userFolder, { limit: 1000 });
+
+    if (error || !data) return 1;
+
+    let maxNum = 0;
+    for (const item of data) {
+      const match = item.name.match(/^Extraction\s+(\d+)$/i);
+      if (match) {
+        const n = parseInt(match[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    return maxNum + 1;
+  } catch {
+    return 1;
+  }
+}
+
+/**
+ * Converts a base64 data URI (e.g. "data:image/jpeg;base64,...") into a Blob + extension.
+ */
+function dataUrlToBlob(dataUrl: string): { blob: Blob; ext: string; mimeType: string } | null {
+  try {
+    let mimeType = "image/jpeg";
+    let base64Data = dataUrl;
+
+    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+    if (match) {
+      mimeType = match[1];
+      base64Data = match[2];
+    }
+
+    const byteString = atob(base64Data);
+    const bytes = new Uint8Array(byteString.length);
+    for (let i = 0; i < byteString.length; i++) {
+      bytes[i] = byteString.charCodeAt(i);
+    }
+
+    const extMap: Record<string, string> = {
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/jpeg": "jpg",
+      "image/jpg": "jpg",
+    };
+    const ext = extMap[mimeType.toLowerCase()] || "jpg";
+
+    return {
+      blob: new Blob([bytes], { type: mimeType }),
+      ext,
+      mimeType,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uploads initial scan image + starting metadata into "users/<deviceId>/Extraction N/".
+ * Returns a ScanSession object so overlay, results, and final metadata can be added once processing finishes.
  */
 export async function saveUserScanToSupabase(
   file: File,
   meta: ScanUploadMetadata
 ): Promise<ScanSession | null> {
   try {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const randomId = Math.random().toString(36).substring(2, 8);
-    const fileExt = file.name.split(".").pop() || "jpg";
+    const fileExt = (file.name.split(".").pop() || "jpg").toLowerCase();
 
     // Clean user device directory name: e.g. "users/dev_32ffade6-2a8f-4afd-81f2-9a583c2d7b62"
     const userFolder = meta.deviceId
       ? `users/${meta.deviceId.replace(/[^a-zA-Z0-9_-]/g, "_")}`
       : "users/anonymous";
 
-    const baseFileName = `${timestamp}_${randomId}`;
-    const imagePath = `${userFolder}/scans/${baseFileName}.${fileExt}`;
-    const metaPath = `${userFolder}/metadata/${baseFileName}.json`;
+    const extractionNumber = await getNextExtractionNumber(userFolder);
+    const extractionFolder = `${userFolder}/Extraction ${extractionNumber}`;
+
+    const imagePath = `${extractionFolder}/scan.${fileExt}`;
+    const metaPath = `${extractionFolder}/metadata.json`;
 
     // 1. Upload original image to 'braille-uploads' bucket
     const { error: uploadError } = await supabase.storage
       .from("braille-uploads")
       .upload(imagePath, file, {
         cacheControl: "3600",
-        upsert: false,
+        upsert: true,
         contentType: file.type || "image/jpeg",
       });
 
@@ -64,6 +128,8 @@ export async function saveUserScanToSupabase(
 
     // 2. Upload initial metadata JSON
     const payload = {
+      extractionNumber,
+      extractionFolder,
       imagePath,
       fileName: file.name,
       fileSize: file.size,
@@ -90,7 +156,7 @@ export async function saveUserScanToSupabase(
         contentType: "application/json",
       });
 
-    return { userFolder, baseFileName, metaPath, payload };
+    return { userFolder, extractionFolder, metaPath, payload };
   } catch (err) {
     console.warn("[Supabase] Non-blocking scan save error:", err);
     return null;
@@ -98,19 +164,43 @@ export async function saveUserScanToSupabase(
 }
 
 /**
- * Updates the JSON metadata file and creates human-readable text files
- * (result.txt, braille.txt, translation.txt) in the user's folder.
+ * Completes the Extraction N folder by saving:
+ *  - overlay.<ext> (processed image with detected boxes)
+ *  - result.txt    (UTF-8 Braille + translation output)
+ *  - metadata.json (updated with final results & overlay path)
  */
 export async function updateScanResultsInSupabase(
   session: ScanSession,
   braille: string,
-  translation: string
+  translation: string,
+  overlayDataUrl?: string | null
 ) {
   try {
     const cleanBraille = braille || "";
     const cleanTranslation = translation || "";
 
-    // 1. In JSON, format as line-by-line arrays so \n renders cleanly
+    const uploadTasks: Promise<unknown>[] = [];
+
+    // 1. Upload processed overlay image with detected boxes (4th element)
+    if (overlayDataUrl) {
+      const converted = dataUrlToBlob(overlayDataUrl);
+      if (converted) {
+        const overlayPath = `${session.extractionFolder}/overlay.${converted.ext}`;
+        session.payload.overlayPath = overlayPath;
+
+        uploadTasks.push(
+          supabase.storage
+            .from("braille-uploads")
+            .upload(overlayPath, converted.blob, {
+              cacheControl: "3600",
+              upsert: true,
+              contentType: converted.mimeType,
+            })
+        );
+      }
+    }
+
+    // 2. Update metadata.json with final line-by-line results
     session.payload.results = {
       braille: cleanBraille.split("\n"),
       translation: cleanTranslation.split("\n"),
@@ -120,31 +210,35 @@ export async function updateScanResultsInSupabase(
       type: "application/json",
     });
 
-    await supabase.storage
-      .from("braille-uploads")
-      .upload(session.metaPath, updatedBlob, {
-        cacheControl: "3600",
-        upsert: true, // Overwrites with final results
-        contentType: "application/json",
-      });
+    uploadTasks.push(
+      supabase.storage
+        .from("braille-uploads")
+        .upload(session.metaPath, updatedBlob, {
+          cacheControl: "3600",
+          upsert: true,
+          contentType: "application/json",
+        })
+    );
 
-    // 2. Also save clean readable .txt files directly alongside in results/
-    // Explicitly set UTF-8 charset in contentType header so browsers & Supabase serve it with proper encoding
+    // 3. Save clean readable result.txt (UTF-8 with BOM for proper encoding)
     const combinedText = `=== BRAILLE OUTPUT ===\n${cleanBraille}\n\n=== TRANSLATION (${session.payload.language || "text"}) ===\n${cleanTranslation}\n`;
-
-    const txtPath = `${session.userFolder}/results/${session.baseFileName}.txt`;
+    const txtPath = `${session.extractionFolder}/result.txt`;
     const txtBlob = new Blob([new Uint8Array([0xef, 0xbb, 0xbf]), combinedText], {
       type: "text/plain;charset=utf-8",
     });
 
-    await supabase.storage
-      .from("braille-uploads")
-      .upload(txtPath, txtBlob, {
-        cacheControl: "3600",
-        upsert: true,
-        contentType: "text/plain; charset=utf-8",
-      });
+    uploadTasks.push(
+      supabase.storage
+        .from("braille-uploads")
+        .upload(txtPath, txtBlob, {
+          cacheControl: "3600",
+          upsert: true,
+          contentType: "text/plain; charset=utf-8",
+        })
+    );
+
+    await Promise.all(uploadTasks);
   } catch (err) {
-    console.warn("[Supabase] Non-blocking metadata update error:", err);
+    console.warn("[Supabase] Non-blocking results save error:", err);
   }
 }

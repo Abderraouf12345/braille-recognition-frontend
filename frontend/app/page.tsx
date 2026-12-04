@@ -101,6 +101,7 @@ export default function Dashboard() {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let finalOverlay = "";
       let finalBraille = "";
       let finalTranslation = "";
 
@@ -119,6 +120,7 @@ export default function Dashboard() {
           try {
             const event = JSON.parse(jsonStr);
             if (event.type === "overlay") {
+              finalOverlay = event.value;
               setOverlayImage(event.value);
             } else if (event.type === "braille") {
               finalBraille = event.value;
@@ -129,10 +131,10 @@ export default function Dashboard() {
               setResults(prev => ({ ...prev, arabic: event.value }));
             } else if (event.type === "done") {
               setIsProcessing(false);
-              // Update metadata with final extracted text and translation
+              // Update metadata and save overlay + result.txt inside Extraction N folder
               scanSessionPromise.then((session) => {
                 if (session) {
-                  updateScanResultsInSupabase(session, finalBraille, finalTranslation);
+                  updateScanResultsInSupabase(session, finalBraille, finalTranslation, finalOverlay);
                 }
               });
             } else if (event.type === "error") {
