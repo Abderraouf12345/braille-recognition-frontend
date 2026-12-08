@@ -1655,7 +1655,19 @@ def get_braille_text_content_ultra_fast(img1, img2, img3, boxes, model, device, 
         cluster = sorted(final_clusters[l_id], key=lambda it: it['x'])
         avg_y = sum(it['y'] for it in cluster) / len(cluster)
         
-        line_str = "".join([it['char'] for it in cluster])
+        # Build line string while inserting Braille spaces (\u2800) for unboxed horizontal gaps
+        # Uses 2D Euclidean distance so tilted/curved lines keep accurate cell pitch spacing
+        line_chars = []
+        for idx_c, it in enumerate(cluster):
+            if idx_c > 0 and h_per > 0:
+                prev_it = cluster[idx_c - 1]
+                ds = ((it['x'] - prev_it['x']) ** 2 + (it['y'] - prev_it['y']) ** 2) ** 0.5
+                if ds >= h_per * 1.48:
+                    missing_cells = min(max(1, int(round(ds / h_per)) - 1), 4)
+                    line_chars.append('\u2800' * missing_cells)
+            line_chars.append(it['char'])
+
+        line_str = "".join(line_chars)
         if not line_str.strip(' \t\n\r\u2800'):  # Only keep lines with actual dots
             continue
             
