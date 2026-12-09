@@ -67,10 +67,20 @@ Backend (from `backend/`):
   (uncontracted), `english_g1/g2` → `en-ueb-g1/g2.ctb`, `russian` → `ru-litbrl.ctb`.
   Experimental `arabic_g2`/`french_g2` entries exist for A/B but are not in the UI.
   `unicode.dis` is always first so the processor's U+28xx cells are understood.
-- liblouis is a system dependency (LGPL-2.1+), not in `requirements.txt`. The Docker
-  image builds pinned 3.40.0 from source; local Windows dev can install a release and set
-  `LIBLOUIS_DLL_DIR` + `LOUIS_TABLEPATH`, or simply fall back to legacy. See
-  `backend/THIRD_PARTY_NOTICES.md`.
+- liblouis is LGPL-2.1+ and not in `requirements.txt`. Two delivery paths exist:
+  - Docker: `backend/Dockerfile` compiles pinned 3.40.0 from source.
+  - Hugging Face **Gradio-SDK** Space (current deployment): SDK Spaces ignore the
+    `Dockerfile`, so an unmodified 3.40.0 Linux x86_64 build is vendored in
+    `backend/vendor/liblouis/` (single `.tar.gz`, ~3.9 MB). `core/liblouis_vendor.py`
+    unpacks it into `<tmp>/braille-liblouis-3.40.0`, preloads `liblouis.so.20` by
+    absolute path, sets `LOUIS_TABLEPATH` and adds the ctypes bindings to `sys.path`.
+    A system install always wins; if neither exists, translation falls back to legacy.
+  - Local Windows dev can install a release and set `LIBLOUIS_DLL_DIR` +
+    `LOUIS_TABLEPATH`, or simply fall back to legacy.
+  - Enable ZeroGPU/Gradio Space diagnostics via `GET /health` → `runtime.platform`,
+    `translation.liblouis_source` (`system`/`vendored`) and
+    `translation.vendor_directory`. See `backend/THIRD_PARTY_NOTICES.md` and
+    `backend/vendor/liblouis/README.md`.
 - To add a language, update `SUPPORTED_LANGUAGES` and `_legacy_translate` in
   `core/translator.py`; add a table entry in `core/liblouis_translator.py` if liblouis
   supports back-translation for it.

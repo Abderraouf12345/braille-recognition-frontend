@@ -3,8 +3,10 @@ Optional Liblouis-backed Braille → text back-translation.
 
 Liblouis (https://liblouis.io) is the reference open-source Braille translator
 and back-translator used by NVDA, JAWS, BRLTTY and most Braille note-takers.
-It is installed as a system dependency (native library + translation tables);
-the Python bindings are the pure-ctypes ``louis`` module shipped with liblouis.
+It is normally installed as a system dependency (native library + translation
+tables); the Python bindings are the pure-ctypes ``louis`` module shipped with
+liblouis.  When no system installation exists (Hugging Face Gradio-SDK Spaces),
+the pinned build in ``core/liblouis_vendor.py`` is used instead.
 
 This module is deliberately defensive:
 
@@ -27,7 +29,13 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sys
 import threading
+
+try:
+    from . import liblouis_vendor
+except ImportError:  # pragma: no cover - allows `python core/liblouis_translator.py`
+    import liblouis_vendor  # type: ignore[no-redef]
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +68,8 @@ _BLANK_RUN = re.compile(_BLANK + "+")
 
 _louis = None
 _import_error: str | None = None
+_library_source: str | None = None
+_vendor_directory: str | None = None
 _load_lock = threading.Lock()
 _call_lock = threading.Lock()
 _tables_checked: dict[str, bool] = {}
@@ -96,8 +106,13 @@ def _windows_dll_dir() -> None:
 
 
 def _get_louis():
-    """Import and cache the ``louis`` ctypes module, or return ``None``."""
-    global _louis, _import_error
+    """Import and cache the ``louis`` ctypes module, or return ``None``.
+
+    A system liblouis always wins.  When it is missing (for example on a
+    Hugging Face Gradio-SDK Space) the pinned archive in ``vendor/liblouis``
+    is unpacked and loaded instead.
+    """
+    global _louis, _import_error, _library_source, _vendor_directory
 
     if _louis is not None:
         return _louis
@@ -111,20 +126,47 @@ def _get_louis():
             return None
 
         _windows_dll_dir()
-        try:
-            import louis as _module  # type: ignore[import-not-found]
-        except Exception as exc:  # ImportError, OSError from ctypes, ...
-            _import_error = f"{type(exc).__name__}: {exc}"
-            logger.warning(
-                "liblouis Python bindings could not be imported (%s); "
-                "the legacy translator will be used. Install liblouis or set "
-                "%s=legacy to silence this warning.",
-                _import_error,
-                ENGINE_ENV,
-            )
-            return None
 
-        _louis = _module
+        source = "system"
+        try:
+            import louis as module  # type: ignore[import-not-found]
+        except Exception as exc:  # ImportError, OSError from ctypes, ...
+            system_error = f"{type(exc).__name__}: {exc}"
+            if not liblouis_vendor.activate():
+                _import_error = system_error
+                if liblouis_vendor.error():
+                    _import_error += f"; vendored liblouis: {liblouis_vendor.error()}"
+                logger.warning(
+                    "liblouis Python bindings could not be imported (%s); "
+                    "the legacy translator will be used. Install liblouis, ship "
+                    "the vendored archive, or set %s=legacy to silence this warning.",
+                    _import_error,
+                    ENGINE_ENV,
+                )
+                return None
+
+            source = "vendored"
+            # A failed import may have left a partial module behind.
+            sys.modules.pop("louis", None)
+            try:
+                import louis as module  # type: ignore[import-not-found]
+            except Exception as vendored_exc:
+                _import_error = (
+                    f"{system_error}; vendored liblouis: "
+                    f"{type(vendored_exc).__name__}: {vendored_exc}"
+                )
+                logger.warning(
+                    "liblouis Python bindings could not be imported (%s); "
+                    "the legacy translator will be used.",
+                    _import_error,
+                )
+                return None
+
+        _louis = module
+        _library_source = source
+        _vendor_directory = (
+            liblouis_vendor.directory() if source == "vendored" else None
+        )
         return _louis
 
 
@@ -331,6 +373,9 @@ def check_tables_snapshot() -> dict:
         "engine": engine_name(),
         "liblouis_available": module is not None,
         "liblouis_version": version() if module is not None else None,
+        "liblouis_source": _library_source,
+        "vendor_directory": _vendor_directory,
+        "vendor_error": liblouis_vendor.error(),
         "import_error": _import_error,
         "table_path": os.getenv("LOUIS_TABLEPATH") or None,
         "tables_ready": sum(1 for ok in checked if ok),

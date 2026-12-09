@@ -14,7 +14,9 @@ example inside the Docker image, or on Windows with ``LIBLOUIS_DLL_DIR`` and
 from __future__ import annotations
 
 import os
+import platform
 import sys
+import tarfile
 import unittest
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +24,7 @@ if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from core import liblouis_translator as lt  # noqa: E402
+from core import liblouis_vendor as lv  # noqa: E402
 from core import translator as tr  # noqa: E402
 
 
@@ -51,18 +54,24 @@ class AdapterIsolation(unittest.TestCase):
             lt._louis,
             lt._import_error,
             lt._tables_checked,
+            lt._library_source,
+            lt._vendor_directory,
             os.environ.get(lt.ENGINE_ENV),
         )
         lt._louis = FakeLouis()
         lt._import_error = None
         lt._tables_checked = {}
+        lt._library_source = None
+        lt._vendor_directory = None
         os.environ[lt.ENGINE_ENV] = "auto"
 
     def tearDown(self):
-        louis, error, checked, engine = self._saved
+        louis, error, checked, source, vendor, engine = self._saved
         lt._louis = louis
         lt._import_error = error
         lt._tables_checked = checked
+        lt._library_source = source
+        lt._vendor_directory = vendor
         if engine is None:
             os.environ.pop(lt.ENGINE_ENV, None)
         else:
@@ -105,6 +114,8 @@ class EngineSelectionTests(AdapterIsolation):
         self.assertEqual(status["engine"], "liblouis")
         self.assertTrue(status["liblouis_available"])
         self.assertEqual(status["liblouis_version"], "fake-3.40.0")
+        self.assertIn("liblouis_source", status)
+        self.assertIn("vendor_error", status)
         self.assertIn("english_g2", status["tables"])
         self.assertEqual(status["tables"]["english_g2"]["files"], ["unicode.dis", "en-ueb-g2.ctb"])
 
@@ -243,6 +254,56 @@ class LiblouisIntegrationTests(unittest.TestCase):
             lt.back_translate("\u2813\u2811\u2800\u2800\u2807\u2807\u2815", "english_g1"),
             "he llo",
         )
+
+
+class VendoredBundleTests(unittest.TestCase):
+    """The Gradio-SDK fallback ships a pinned liblouis archive."""
+
+    def test_archive_is_present_for_the_pinned_version(self):
+        self.assertTrue(os.path.isfile(lv.archive_path()), lv.archive_path())
+        self.assertEqual(lv.VERSION, "3.40.0")
+        self.assertIn("3.40.0", os.path.basename(lv.archive_path()))
+
+    def test_archive_contains_runtime_bindings_license_and_tables(self):
+        with tarfile.open(lv.archive_path(), "r:gz") as bundle:
+            names = {member.name.lstrip("./") for member in bundle.getmembers()}
+        for required in (
+            f"lib/{lv.LIBRARY_FILE}",
+            "python/louis/__init__.py",
+            "COPYING.LESSER",
+            "SOURCE.txt",
+            "tables/unicode.dis",
+        ):
+            self.assertIn(required, names)
+        for tables in lt._DEFAULT_TABLES.values():
+            for table in tables:
+                self.assertIn(f"tables/{table}", names)
+
+    def test_bindings_request_the_preloaded_soname(self):
+        with tarfile.open(lv.archive_path(), "r:gz") as bundle:
+            data = bundle.extractfile("./python/louis/__init__.py").read()
+        self.assertIn(f'"{lv.LIBRARY_SONAME}"', data.decode("utf-8"))
+
+    def test_supported_matches_the_current_platform(self):
+        expected = (
+            sys.platform.startswith("linux")
+            and platform.machine().lower() in {"x86_64", "amd64"}
+        )
+        self.assertEqual(lv.supported(), expected)
+
+    def test_vendor_directory_can_be_overridden(self):
+        previous = os.environ.get("LIBLOUIS_VENDOR_DIR")
+        try:
+            os.environ["LIBLOUIS_VENDOR_DIR"] = "~/custom-liblouis"
+            self.assertEqual(
+                lv.target_directory(),
+                os.path.abspath(os.path.expanduser("~/custom-liblouis")),
+            )
+        finally:
+            if previous is None:
+                os.environ.pop("LIBLOUIS_VENDOR_DIR", None)
+            else:
+                os.environ["LIBLOUIS_VENDOR_DIR"] = previous
 
 
 if __name__ == "__main__":

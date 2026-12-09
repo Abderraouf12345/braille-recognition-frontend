@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 import os
 import re
+import platform
 import tempfile
 import logging
 
@@ -75,7 +76,8 @@ async def startup_event():
     translation = liblouis_translator.startup_check()
     print(
         f">>> [startup] translation engine: {translation['engine']} "
-        f"(liblouis {translation['liblouis_version']})",
+        f"(liblouis {translation['liblouis_version']}, "
+        f"source: {translation.get('liblouis_source') or 'none'})",
         flush=True,
     )
 
@@ -148,6 +150,11 @@ async def root():
 async def health_check():
     return {
         "status": "healthy",
+        "runtime": {
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+        },
         "translation": liblouis_translator.check_tables_snapshot(),
     }
 
