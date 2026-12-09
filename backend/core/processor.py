@@ -1382,7 +1382,7 @@ def get_braille_text_content_ultra_fast(img1, img2, img3, boxes, model, device, 
     """
     Unified function: Pre-processing -> Inference -> Plotting -> Structural Assembly
     """
-    if not boxes: return "", {}
+    if not boxes: return "", {}, ""
 
     import numpy as _np
     import cv2 as _cv2
@@ -1430,7 +1430,7 @@ def get_braille_text_content_ultra_fast(img1, img2, img3, boxes, model, device, 
         results = list(executor.map(process_box, enumerate(boxes)))
 
     valid_results = [r for r in results if r is not None]
-    if not valid_results: return "", {}
+    if not valid_results: return "", {}, ""
    
     indices, patches_data = zip(*valid_results)
     all_dots = _np.concatenate(patches_data, axis=0)

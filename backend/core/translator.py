@@ -4,6 +4,11 @@ Multi-language Braille translation logic
 """
 import os
 
+try:
+    from . import liblouis_translator
+except ImportError:  # pragma: no cover - allows `python core/translator.py`
+    import liblouis_translator  # type: ignore
+
 # ════════════════════════════════════════════════════════════════════════════════
 # CELL 2 — MULTI-LANGUAGE BRAILLE TRANSLATION DICTIONARIES
 # ════════════════════════════════════════════════════════════════════════════════
@@ -928,68 +933,113 @@ lang_keys = {
 
 
 # ── Dispatcher ───────────────────────────────────────────────────────────────
-def translate_results(braille_text: str, language: str = "arabic"):
-    """
-    Translates braille text to the specified language.
-    Returns (translated_text, "")
-    """
-    lang = language.lower()
+#: Keys the API accepts. ``arabic_g2``/``french_g2`` are experimental grade-2
+#: variants used for A/B comparison; the frontend does not expose them yet.
+SUPPORTED_LANGUAGES = frozenset(
+    {
+        "arabic",
+        "french",
+        "english_g1",
+        "english_g2",
+        "russian",
+        "chinese",
+        "shuangpin",
+        "raw",
+        "arabic_g2",
+        "french_g2",
+    }
+)
 
-    if lang == "arabic":
+
+def _canonical_language(language: str) -> str:
+    """Normalise a language key; unknown keys keep the historical Arabic fallback."""
+    lang = (language or "arabic").strip().lower()
+    return lang if lang in SUPPORTED_LANGUAGES else "arabic"
+
+
+def _legacy_translate(braille_text: str, language: str, single_cell_mode: bool = False) -> str:
+    """Dictionary-based decoder. Also used for per-cell overlay labels."""
+    if language in ("arabic", "arabic_g2"):
         translated = translate_braille_to_arabic(braille_text)
         translated = translated.replace("\u064f\u0622", "\u064f\u0647\u0627").replace("\u0627\u0650\u0651\u062a\u0626\u062f", "\u0627\u062a\u062e\u0630")
-    elif lang == "french":
+    elif language in ("french", "french_g2"):
         translated = translate_braille_to_french(braille_text)
-    elif lang == "english_g1":
+    elif language == "english_g1":
         translated = translate_braille_to_english_g1(braille_text)
-    elif lang == "english_g2":
-        translated = translate_braille_to_english_g2(braille_text)
-    elif lang == "russian":
-        translated = translate_braille_to_russian(braille_text)
-    elif lang == "chinese":
-        translated = translate_braille_to_chinese(braille_text)
-    elif lang == "shuangpin":
-        translated = translate_braille_to_shuangpin(braille_text)
-    elif lang == "raw":
-        # Raw mode: bypass translation entirely
-        print("🔵 Raw mode selected — skipping translation.")
-        return braille_text, ""
-    else:
-        translated = translate_braille_to_arabic(braille_text)
-
-    return translated, ""
-
-
-def translate_only(braille_text: str, language: str = "arabic", single_cell_mode: bool = None) -> str:
-    """
-    Translates braille text to the specified language using the dictionary ONLY.
-    Returns translated_text string.
-    """
-    lang = language.lower()
-
-    if single_cell_mode is None:
-        single_cell_mode = (len(braille_text) == 1)
-
-    if lang == "arabic":
-        translated = translate_braille_to_arabic(braille_text)
-        translated = translated.replace("\u064f\u0622", "\u064f\u0647\u0627").replace("\u0627\u0650\u0651\u062a\u0626\u062f", "\u0627\u062a\u062e\u0630")
-    elif lang == "french":
-        translated = translate_braille_to_french(braille_text)
-    elif lang == "english_g1":
-        translated = translate_braille_to_english_g1(braille_text)
-    elif lang == "english_g2":
+    elif language == "english_g2":
         translated = translate_braille_to_english_g2(braille_text, single_cell_mode=single_cell_mode)
-    elif lang == "russian":
+    elif language == "russian":
         translated = translate_braille_to_russian(braille_text)
-    elif lang == "chinese":
+    elif language == "chinese":
         translated = translate_braille_to_chinese(braille_text)
-    elif lang == "shuangpin":
+    elif language == "shuangpin":
         translated = translate_braille_to_shuangpin(braille_text)
-    elif lang == "raw":
-        return braille_text  # Raw mode: return braille as-is
+    elif language == "raw":
+        return braille_text
     else:
         translated = translate_braille_to_arabic(braille_text)
 
     return translated
+
+
+def _translate_with_liblouis(braille_text: str, language: str) -> str | None:
+    """
+    Translate a full document with liblouis.
+
+    Returns ``None`` when the engine is disabled/unavailable/no table exists.
+    Individual lines that liblouis rejects fall back to the legacy decoder.
+    """
+    translated_lines = liblouis_translator.back_translate_lines(braille_text, language)
+    if translated_lines is None:
+        return None
+
+    source_lines = braille_text.split("\n")
+    output: list[str] = []
+    for source, translated in zip(source_lines, translated_lines):
+        output.append(translated if translated is not None else _legacy_translate(source, language))
+    return "\n".join(output)
+
+
+def translate_results(braille_text: str, language: str = "arabic"):
+    """
+    Translates braille text to the specified language.
+    Returns (translated_text, "").
+    """
+    lang = _canonical_language(language)
+
+    if lang == "raw":
+        # Raw mode: bypass translation entirely
+        print("🔵 Raw mode selected — skipping translation.")
+        return braille_text, ""
+
+    translated = _translate_with_liblouis(braille_text, lang)
+    if translated is None:
+        translated = _legacy_translate(braille_text, lang)
+
+    return translated, ""
+
+
+def translate_only(braille_text: str, language: str = "arabic", single_cell_mode: bool | None = None) -> str:
+    """
+    Translates braille text to the specified language.
+
+    Full documents use liblouis when available. Single cells (the overlay
+    labels rendered by ``processor.py``) always use the legacy dictionaries,
+    because contracted Braille has no meaningful single-cell back-translation.
+    """
+    lang = _canonical_language(language)
+
+    if lang == "raw":
+        return braille_text  # Raw mode: return braille as-is
+
+    if single_cell_mode is None:
+        single_cell_mode = (len(braille_text) == 1)
+
+    if not single_cell_mode:
+        translated = _translate_with_liblouis(braille_text, lang)
+        if translated is not None:
+            return translated
+
+    return _legacy_translate(braille_text, lang, single_cell_mode=single_cell_mode)
 
 

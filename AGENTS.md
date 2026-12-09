@@ -1,7 +1,8 @@
 # Braille Recognition — Agent Notes
 
 Two independent apps in one tree: `frontend/` (Next.js 16.2.4 App Router) and
-`backend/` (FastAPI + PyTorch). No tests, no CI. Root `final_code_for_interface.ipynb`
+`backend/` (FastAPI + PyTorch). No CI; the backend has stdlib `unittest` tests under
+`backend/tests/`. Root `final_code_for_interface.ipynb`
 and `best_braille_model_3_channel_augmented.pth` are research artifacts — the runtime
 uses the copies under `backend/`.
 
@@ -22,6 +23,9 @@ Backend (from `backend/`):
 - `pip install -r requirements.txt` — CPU torch comes from the extra index
 - `uvicorn main:app --reload --port 8000` — standalone local API
 - `python app.py` — Hugging Face Spaces entrypoint, port 7860
+- `python -m unittest discover -s tests -v` — translation adapter tests; liblouis
+  integration tests skip when the native library is absent
+- `python tools/compare_translation.py <folder>` — A/B legacy vs liblouis on JSON samples
 - Smoke checks: `GET /health`, Swagger at `/docs`
 
 ## Local wiring
@@ -49,9 +53,27 @@ Backend (from `backend/`):
   `{success:false,error}` on failure; `/process-stream` emits SSE
   `overlay → braille → translation → done` (or `error`). The UI only uses the stream.
 - Language keys: `arabic` (default fallback), `french`, `english_g1`, `english_g2`,
-  `russian`, `chinese`, `shuangpin`, `raw`. Add a language in BOTH `translate_results`
-  and `translate_only` in `core/translator.py` — the API uses the first for full text and
-  the second for per-cell overlay labels. Unknown keys silently fall back to Arabic.
+  `russian`, `chinese`, `shuangpin`, `raw`. Unknown keys silently fall back to Arabic.
+  The experimental `arabic_g2`/`french_g2` keys are accepted by the API for A/B testing
+  but are not exposed in the frontend yet.
+- Translation engine: full documents go through `core/liblouis_translator.py` when
+  liblouis is installed (`TRANSLATION_ENGINE=auto`, the default). Per-cell overlay labels,
+  `chinese`, `shuangpin` and `raw` always use the legacy dictionaries in
+  `core/translator.py`. `TRANSLATION_ENGINE=legacy` disables liblouis;
+  `TRANSLATION_ENGINE=liblouis` makes a broken install fail startup. The API uses
+  `translate_only` for both full text and overlay labels; `translate_results` is kept
+  for notebook/back-compat.
+- liblouis tables: `arabic` → `ar-ar-g1.utb`, `french` → `fr-bfu-comp6.utb`
+  (uncontracted), `english_g1/g2` → `en-ueb-g1/g2.ctb`, `russian` → `ru-litbrl.ctb`.
+  Experimental `arabic_g2`/`french_g2` entries exist for A/B but are not in the UI.
+  `unicode.dis` is always first so the processor's U+28xx cells are understood.
+- liblouis is a system dependency (LGPL-2.1+), not in `requirements.txt`. The Docker
+  image builds pinned 3.40.0 from source; local Windows dev can install a release and set
+  `LIBLOUIS_DLL_DIR` + `LOUIS_TABLEPATH`, or simply fall back to legacy. See
+  `backend/THIRD_PARTY_NOTICES.md`.
+- To add a language, update `SUPPORTED_LANGUAGES` and `_legacy_translate` in
+  `core/translator.py`; add a table entry in `core/liblouis_translator.py` if liblouis
+  supports back-translation for it.
 - `backend/.env` currently has only `GEMINI_API_KEY`; no backend code uses Gemini.
 
 ## Frontend facts
@@ -68,4 +90,7 @@ Backend (from `backend/`):
 
 ## Verify before finishing
 - Frontend: `cd frontend && npm run lint && npx tsc --noEmit && npm run build`
-- Backend: start it, then `GET /health` and one small `/process-stream` request.
+- Backend: `cd backend && python -m unittest discover -s tests -v`, start it, then
+  `GET /health` (check `translation.engine`) and one small `/process-stream` request.
+- With liblouis installed locally, the integration tests also round-trip English,
+  French, Russian and Arabic through the real tables.

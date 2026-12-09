@@ -30,6 +30,8 @@ print(">>> [main] importing core.model...", flush=True)
 from core.model import load_model
 print(">>> [main] importing core.processor...", flush=True)
 from core.processor import BrailleProcessor
+print(">>> [main] importing core.liblouis_translator...", flush=True)
+from core import liblouis_translator
 print(">>> [main] all imports done", flush=True)
 
 app = FastAPI(title="Braille Processing API")
@@ -67,6 +69,15 @@ async def startup_event():
         import traceback
         print(f">>> [startup] ERROR during model loading: {e}", flush=True)
         print(traceback.format_exc(), flush=True)
+
+    # Translation engine. In auto mode missing liblouis only logs a warning;
+    # with TRANSLATION_ENGINE=liblouis a broken install fails startup loudly.
+    translation = liblouis_translator.startup_check()
+    print(
+        f">>> [startup] translation engine: {translation['engine']} "
+        f"(liblouis {translation['liblouis_version']})",
+        flush=True,
+    )
 
 
 @api_router.get("/", response_class=HTMLResponse)
@@ -135,7 +146,10 @@ async def root():
 
 @api_router.get("/health")
 async def health_check():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "translation": liblouis_translator.check_tables_snapshot(),
+    }
 
 
 @api_router.post("/process")
