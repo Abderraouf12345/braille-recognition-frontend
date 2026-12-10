@@ -11,6 +11,20 @@ interface ResultsPanelProps {
   language?: string;
 }
 
+// Translation language → edge-tts voice language. Unmapped languages (e.g.
+// `raw`, which only shows Braille Unicode) fall back to the Arabic default.
+const VOICE_LANGUAGE_FOR_TRANSLATION: Record<string, string> = {
+  arabic: "Arabic",
+  arabic_g2: "Arabic",
+  french: "French",
+  french_g2: "French",
+  english_g1: "English",
+  english_g2: "English",
+  russian: "Russian",
+  chinese: "Chinese",
+  shuangpin: "Chinese",
+};
+
 export default function ResultsPanel({ braille, arabic, language = "arabic" }: ResultsPanelProps) {
   const [activeTab, setActiveTab] = useState<"braille" | "arabic">("arabic");
 
@@ -20,10 +34,21 @@ export default function ResultsPanel({ braille, arabic, language = "arabic" }: R
   // TTS State
   const [voicesByLang, setVoicesByLang] = useState<Record<string, { label: string, value: string }[]>>({});
   const [langs, setLangs] = useState<string[]>([]);
-  const [selectedLang, setSelectedLang] = useState<string>("Arabic");
   const [selectedVoice, setSelectedVoice] = useState<string>("");
   const [isTtsLoading, setIsTtsLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+
+  // The TTS voice language follows the selected translation language. A manual
+  // choice is remembered for that translation language; switching languages
+  // falls back to the matching voice language.
+  const [voiceLanguageOverride, setVoiceLanguageOverride] = useState<{ language: string; value: string } | null>(null);
+  const autoVoiceLanguage = VOICE_LANGUAGE_FOR_TRANSLATION[language];
+  const selectedLang =
+    voiceLanguageOverride?.language === language
+      ? voiceLanguageOverride.value
+      : autoVoiceLanguage && voicesByLang[autoVoiceLanguage]
+        ? autoVoiceLanguage
+        : "Arabic";
 
   // Audio Player State
   const [showPlayer, setShowPlayer] = useState(false);
@@ -53,8 +78,6 @@ export default function ResultsPanel({ braille, arabic, language = "arabic" }: R
           setLangs(response.data.languages);
 
           const defaultLang = response.data.languages.includes("Arabic") ? "Arabic" : response.data.languages[0];
-          setSelectedLang(defaultLang);
-
           const defaultVoices = response.data.voices[defaultLang] || [];
           if (defaultVoices.length > 0) {
             const algVoice = defaultVoices.find((v: any) => v.label.includes("Algeria"));
@@ -222,7 +245,7 @@ export default function ResultsPanel({ braille, arabic, language = "arabic" }: R
       {/* Content Area */}
       <div
         className={`flex-1 p-6 overflow-y-auto overflow-x-auto max-h-[500px] bg-gray-900 font-mono text-lg text-gray-200 leading-relaxed ${activeTab === 'braille' ? 'text-left whitespace-pre' : 'text-start whitespace-pre-wrap'}`}
-        dir={activeTab !== "braille" && language === "arabic" ? "rtl" : "ltr"}
+        dir={activeTab !== "braille" && (language === "arabic" || language === "arabic_g2") ? "rtl" : "ltr"}
       >
         {activeTab === "braille" && (formattedBraille || "No braille decoded yet.")}
         {activeTab === "arabic" && (
@@ -237,7 +260,7 @@ export default function ResultsPanel({ braille, arabic, language = "arabic" }: R
         <div className="flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-3">
           <select
             value={selectedLang}
-            onChange={(e) => setSelectedLang(e.target.value)}
+            onChange={(e) => setVoiceLanguageOverride({ language, value: e.target.value })}
             className="flex-1 bg-gray-900 border border-gray-700 text-gray-200 text-xs rounded-xl focus:ring-blue-500 focus:border-blue-500 p-2 outline-none"
           >
             {langs.map(l => (

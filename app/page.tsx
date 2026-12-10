@@ -242,8 +242,10 @@ export default function Dashboard() {
                 onChange={(e) => setLanguage(e.target.value)}
                 className="w-full bg-gray-900 border border-gray-700 text-gray-200 text-xs sm:text-sm rounded-xl focus:ring-blue-500 focus:border-blue-500 block p-2.5 sm:p-3 lg:p-[1.2vh] outline-none"
               >
-                <option value="arabic">Arabic — عربي</option>
-                <option value="french">French — Français</option>
+                <option value="arabic">Arabic G1 — عربي (uncontracted)</option>
+                <option value="arabic_g2">Arabic G2 — عربي (contracted)</option>
+                <option value="french">French G1 — Français (uncontracted)</option>
+                <option value="french_g2">French G2 — Français (contracted)</option>
                 <option value="english_g1">English G1 — Grade 1 (literal)</option>
                 <option value="english_g2">English G2 — Grade 2 (contrac.)</option>
                 <option value="russian">Russian — Русский</option>
