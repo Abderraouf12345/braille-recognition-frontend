@@ -1785,7 +1785,8 @@ class BrailleProcessor:
         orig_img   : BGR numpy array
         pts_src_in : 4x2 float32 corner points (full-resolution)
         V_input    : [vx, vy] light direction
-        language   : arabic | french | english_g1 | english_g2 | russian
+        language   : arabic | arabic_g2 | french | french_g2 | english_g1
+                     | english_g2 | russian | chinese | shuangpin | raw
         Returns (braille_text, translated_text)
         """
         from .translator import translate_results

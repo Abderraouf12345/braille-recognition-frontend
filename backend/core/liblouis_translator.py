@@ -18,10 +18,11 @@ This module is deliberately defensive:
   caller receives ``None`` for that line and can fall back to the legacy
   decoder per line instead of losing the whole document.
 
-Only languages that we actually expose in the UI (plus two experimental
-variants) are mapped here.  Chinese and Shuangpin stay on the legacy decoder:
-the Chinese liblouis tables are marked ``direction:forward`` and this project
-needs Pinyin output rather than the (currently unreliable) character output.
+Every language exposed in the UI that liblouis supports is mapped here,
+including the contracted grade-2 variants of Arabic and French.  Chinese and
+Shuangpin stay on the legacy decoder: the Chinese liblouis tables are marked
+``direction:forward`` and this project needs Pinyin output rather than the
+(currently unreliable) character output.
 """
 
 from __future__ import annotations
@@ -54,8 +55,8 @@ _DEFAULT_TABLES: dict[str, list[str]] = {
     "english_g1": ["unicode.dis", "en-ueb-g1.ctb"],
     "english_g2": ["unicode.dis", "en-ueb-g2.ctb"],
     "russian": ["unicode.dis", "ru-litbrl.ctb"],
-    # Not exposed by the frontend yet; available for A/B testing via
-    # tools/compare_translation.py and for a future "grade 2" UI option.
+    # Contracted (grade 2) variants of the two base tables.  Both include their
+    # grade-1 base, so they also decode uncontracted Braille correctly.
     "arabic_g2": ["unicode.dis", "ar-ar-g2.ctb"],
     "french_g2": ["unicode.dis", "fr-bfu-g2.ctb"],
 }

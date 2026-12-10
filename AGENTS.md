@@ -52,10 +52,11 @@ Backend (from `backend/`):
   `/process` uses only braille+translation and returns HTTP 200 with
   `{success:false,error}` on failure; `/process-stream` emits SSE
   `overlay → braille → translation → done` (or `error`). The UI only uses the stream.
-- Language keys: `arabic` (default fallback), `french`, `english_g1`, `english_g2`,
-  `russian`, `chinese`, `shuangpin`, `raw`. Unknown keys silently fall back to Arabic.
-  The experimental `arabic_g2`/`french_g2` keys are accepted by the API for A/B testing
-  but are not exposed in the frontend yet.
+- Language keys: `arabic` (default fallback), `arabic_g2`, `french`, `french_g2`,
+  `english_g1`, `english_g2`, `russian`, `chinese`, `shuangpin`, `raw`. Unknown keys
+  silently fall back to Arabic. `arabic_g2`/`french_g2` are the contracted grade-2
+  options exposed in the UI (shown as G1/G2 next to `arabic`/`french`); without
+  liblouis they degrade to the base dictionary.
 - Translation engine: full documents go through `core/liblouis_translator.py` when
   liblouis is installed (`TRANSLATION_ENGINE=auto`, the default). Per-cell overlay labels,
   `chinese`, `shuangpin` and `raw` always use the legacy dictionaries in
@@ -64,8 +65,9 @@ Backend (from `backend/`):
   `translate_only` for both full text and overlay labels; `translate_results` is kept
   for notebook/back-compat.
 - liblouis tables: `arabic` → `ar-ar-g1.utb`, `french` → `fr-bfu-comp6.utb`
-  (uncontracted), `english_g1/g2` → `en-ueb-g1/g2.ctb`, `russian` → `ru-litbrl.ctb`.
-  Experimental `arabic_g2`/`french_g2` entries exist for A/B but are not in the UI.
+  (uncontracted), `english_g1/g2` → `en-ueb-g1/g2.ctb`, `russian` → `ru-litbrl.ctb`,
+  `arabic_g2` → `ar-ar-g2.ctb`, `french_g2` → `fr-bfu-g2.ctb`. The grade-2 tables
+  include their grade-1 base, so they also decode uncontracted pages.
   `unicode.dis` is always first so the processor's U+28xx cells are understood.
 - liblouis is LGPL-2.1+ and not in `requirements.txt`. Two delivery paths exist:
   - Docker: `backend/Dockerfile` compiles pinned 3.40.0 from source.

@@ -933,8 +933,9 @@ lang_keys = {
 
 
 # ── Dispatcher ───────────────────────────────────────────────────────────────
-#: Keys the API accepts. ``arabic_g2``/``french_g2`` are experimental grade-2
-#: variants used for A/B comparison; the frontend does not expose them yet.
+#: Keys the API accepts. ``arabic_g2``/``french_g2`` are the contracted
+#: (grade 2) variants exposed in the UI next to their base languages.  When
+#: liblouis is unavailable they degrade to their base language's dictionary.
 SUPPORTED_LANGUAGES = frozenset(
     {
         "arabic",

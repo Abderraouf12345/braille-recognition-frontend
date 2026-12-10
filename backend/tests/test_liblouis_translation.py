@@ -168,13 +168,36 @@ class TranslatorRoutingTests(AdapterIsolation):
     def test_raw_mode_is_untouched(self):
         self.assertEqual(tr.translate_only("\u2813", "raw"), "\u2813")
 
-    def test_experimental_grade2_key_uses_liblouis(self):
-        self.assertEqual(tr.translate_only("\u2803\u2815", "french_g2"), "[\u2803\u2815]")
+    def test_grade2_keys_use_liblouis(self):
+        for language in ("arabic_g2", "french_g2"):
+            self.assertEqual(
+                tr.translate_only("\u2803\u2815", language),
+                "[\u2803\u2815]",
+                language,
+            )
 
-    def test_experimental_grade2_legacy_fallback_uses_base_language(self):
+    def test_grade2_legacy_fallback_uses_base_language(self):
         os.environ[lt.ENGINE_ENV] = "legacy"
-        expected = tr.translate_only("\u2803\u2815", "french")
-        self.assertEqual(tr.translate_only("\u2803\u2815", "french_g2"), expected)
+        for grade2, base in (("arabic_g2", "arabic"), ("french_g2", "french")):
+            expected = tr.translate_only("\u2803\u2815", base)
+            self.assertEqual(tr.translate_only("\u2803\u2815", grade2), expected, grade2)
+
+    def test_ui_languages_map_to_the_expected_engine(self):
+        # Mirrors the `<select>` in frontend/app/page.tsx.
+        for language in (
+            "arabic",
+            "arabic_g2",
+            "french",
+            "french_g2",
+            "english_g1",
+            "english_g2",
+            "russian",
+        ):
+            self.assertIn(language, tr.SUPPORTED_LANGUAGES, language)
+            self.assertIsNotNone(lt.tables_for(language), language)
+        for language in ("chinese", "shuangpin", "raw"):
+            self.assertIn(language, tr.SUPPORTED_LANGUAGES, language)
+            self.assertIsNone(lt.tables_for(language), language)
 
     def test_translate_results_contract(self):
         self.assertEqual(
@@ -239,6 +262,35 @@ class LiblouisIntegrationTests(unittest.TestCase):
 
     def test_arabic_round_trip(self):
         self._assert_round_trip("arabic", "\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645")
+
+    def test_arabic_grade2_round_trip(self):
+        self._assert_round_trip("arabic_g2", "\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645")
+
+    def test_french_grade2_round_trip(self):
+        self._assert_round_trip("french_g2", "les \u00e9l\u00e8ves sont dans la classe")
+
+    def test_grade2_tables_are_contracted(self):
+        # Guards the new UI option: if it ever pointed at the base table the
+        # "Grade 2" entry would silently behave like Grade 1.
+        for base, grade2, text in (
+            ("french", "french_g2", "bonjour le monde"),
+            ("arabic", "arabic_g2", "\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645"),
+        ):
+            plain = self.louis.translateString(lt.tables_for(base), text)
+            contracted = self.louis.translateString(lt.tables_for(grade2), text)
+            self.assertLess(len(contracted), len(plain), grade2)
+
+    def test_grade2_tables_still_decode_grade1_braille(self):
+        # Both grade-2 tables include their grade-1 base, so selecting the new
+        # option must not break pages that were written uncontracted.
+        for base, grade2, text in (
+            ("french", "french_g2", "bonjour le monde"),
+            ("arabic", "arabic_g2", "\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645"),
+        ):
+            braille = self.louis.translateString(lt.tables_for(base), text)
+            result = lt.back_translate(braille, grade2)
+            self.assertIsNotNone(result, grade2)
+            self.assertEqual(" ".join(result.split()), " ".join(text.split()), grade2)
 
     def test_known_ueb_cells(self):
         self.assertEqual(lt.back_translate("\u2813\u2811\u2807\u2807\u2815", "english_g1"), "hello")
