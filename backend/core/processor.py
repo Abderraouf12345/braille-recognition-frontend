@@ -18,6 +18,11 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from numba import njit
 
+try:
+    from . import empty_box_filter
+except ImportError:  # pragma: no cover - allows importing processor.py standalone
+    import empty_box_filter  # type: ignore[no-redef]
+
 
 
 # ── Perspective warp ──────────────────────────────────────────────────────────
@@ -1391,7 +1396,12 @@ def get_braille_text_content_ultra_fast(img1, img2, img3, boxes, model, device, 
     start_func = time.time()
     num_boxes = len(boxes)
     expansion_factor = 0.1 
-   
+
+    # Empty-box filter: flags dotless cells so the main model can skip them.
+    # None means disabled / unavailable / page-level guard tripped, i.e. keep
+    # every box, which is exactly the pre-filter behaviour.
+    keep_boxes = empty_box_filter.keep_mask(img1, img2, img3, boxes)
+
     # 1. MODEL OPTIMIZATION
     model.eval()
     if not isinstance(model, torch.jit.ScriptModule) and not isinstance(model, torch.jit.RecursiveScriptModule):
@@ -1433,15 +1443,28 @@ def get_braille_text_content_ultra_fast(img1, img2, img3, boxes, model, device, 
     if not valid_results: return "", {}, ""
    
     indices, patches_data = zip(*valid_results)
-    all_dots = _np.concatenate(patches_data, axis=0)
+
+    # Boxes flagged by the empty-box filter keep their coordinates but are not
+    # sent to the main model; their six bits stay zero (U+2800), which is what
+    # the notebook's cascade experiment compares against.
+    if keep_boxes is None:
+        active_rows = _np.arange(len(indices))
+    else:
+        active_rows = _np.array(
+            [row for row, orig in enumerate(indices) if keep_boxes[orig]],
+            dtype=_np.int32,
+        )
 
     # 3. BATCH INFERENCE
-    with torch.inference_mode():
-        input_tensor = torch.from_numpy(all_dots).to(device) / 255.0
-        probs = fast_model(input_tensor).cpu().numpy().flatten()
+    bits = _np.zeros((len(indices), 6), dtype=_np.int32)
+    if len(active_rows):
+        all_dots = _np.concatenate([patches_data[row] for row in active_rows], axis=0)
+        with torch.inference_mode():
+            input_tensor = torch.from_numpy(all_dots).to(device) / 255.0
+            probs = fast_model(input_tensor).cpu().numpy().flatten()
+        bits[active_rows] = (probs > 0.5).astype(_np.int32).reshape(-1, 6)
 
     # 4. DECODING
-    bits = (probs > 0.5).astype(_np.int32).reshape(-1, 6)
     weights = _np.array([1, 2, 4, 8, 16, 32], dtype=_np.int32)
     unicode_offsets = _np.dot(bits, weights)
    
@@ -1501,7 +1524,11 @@ def get_braille_text_content_ultra_fast(img1, img2, img3, boxes, model, device, 
                 color='#FFFF00', fontsize=14, fontweight='bold', ha='center', va='bottom',
                 fontname=font_name)
                 
-    ax.set_title(f"3-Channel Inference: {num_boxes} Characters", fontsize=20)
+    detected_characters = sum(1 for it in decoded_items if it['char'] != '\u2800')
+    ax.set_title(
+        f"3-Channel Inference: {detected_characters} Characters · {num_boxes} Boxes",
+        fontsize=20,
+    )
     ax.axis('off')
     
     plt.subplots_adjust(top=0.9, bottom=0, right=1, left=0, hspace=0, wspace=0)
@@ -1747,7 +1774,11 @@ def render_overlay_for_language(language: str) -> str:
         )
 
     num_boxes = len(decoded_items)
-    ax.set_title(f"3-Channel Inference: {num_boxes} Characters", fontsize=20)
+    detected_characters = sum(1 for it in decoded_items if it['char'] != '\u2800')
+    ax.set_title(
+        f"3-Channel Inference: {detected_characters} Characters · {num_boxes} Boxes",
+        fontsize=20,
+    )
     ax.axis('off')
     plt.subplots_adjust(top=0.9, bottom=0, right=1, left=0, hspace=0, wspace=0)
 

@@ -26,6 +26,7 @@ Backend (from `backend/`):
 - `python -m unittest discover -s tests -v` — translation adapter tests; liblouis
   integration tests skip when the native library is absent
 - `python tools/compare_translation.py <folder>` — A/B legacy vs liblouis on JSON samples
+- `python tools/compare_empty_filter.py <folder>` — A/B the empty-box filter on page photos
 - Smoke checks: `GET /health`, Swagger at `/docs`
 
 ## Local wiring
@@ -45,6 +46,16 @@ Backend (from `backend/`):
 - Weights load at FastAPI startup into `model_3ch` from
   `backend/best_braille_model_3_channel_augmented.pth`. Model files are intentionally
   tracked (`!*.pth` in `.gitignore`).
+- Empty-box filter: `core/empty_box_filter.py` + `backend/empty_box_filter.pth`
+  (60,753 params, trained in `empty_box_filter_(2).ipynb`) scores every detected box for
+  "holds dots" and forces dotless cells to U+2800 **without deleting the box**, so line
+  spacing and the overlay keep their geometry. It receives a **padded** crop (1.5x width,
+  4/3x height) because that is how the training crops were framed; a tight crop wrongly
+  drops ~8% of characters. Env: `EMPTY_BOX_FILTER=auto|on|off` (default `auto`),
+  `EMPTY_BOX_FILTER_PATH`, `EMPTY_BOX_FILTER_THRESHOLD` (default `0.1`, chosen on
+  validation); `on` fails startup when the weights are unusable. `GET /health` reports
+  `empty_box_filter` (enabled, threshold, parameters, `last_page`). Pages where >92% of
+  boxes look empty are kept unfiltered as a guard against blurry or foreign photos.
 - `core/processor.py` is a large OpenCV/Numba pipeline (`@njit(cache=True)`); first
   request is slow and compiles into `core/__pycache__`. It decodes 3-channel 32x32
   patches into 6-dot cells (U+2800 + bitmask).
@@ -103,6 +114,7 @@ Backend (from `backend/`):
 ## Verify before finishing
 - Frontend: `cd frontend && npm run lint && npx tsc --noEmit && npm run build`
 - Backend: `cd backend && python -m unittest discover -s tests -v`, start it, then
-  `GET /health` (check `translation.engine`) and one small `/process-stream` request.
+  `GET /health` (check `translation.engine` and `empty_box_filter.enabled`) and one
+  small `/process-stream` request.
 - With liblouis installed locally, the integration tests also round-trip English,
   French, Russian and Arabic through the real tables.

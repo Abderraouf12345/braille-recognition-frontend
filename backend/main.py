@@ -33,6 +33,8 @@ print(">>> [main] importing core.processor...", flush=True)
 from core.processor import BrailleProcessor
 print(">>> [main] importing core.liblouis_translator...", flush=True)
 from core import liblouis_translator
+print(">>> [main] importing core.empty_box_filter...", flush=True)
+from core import empty_box_filter
 print(">>> [main] all imports done", flush=True)
 
 app = FastAPI(title="Braille Processing API")
@@ -70,6 +72,23 @@ async def startup_event():
         import traceback
         print(f">>> [startup] ERROR during model loading: {e}", flush=True)
         print(traceback.format_exc(), flush=True)
+
+    # Empty-box filter. Missing weights are only a warning in auto mode; with
+    # EMPTY_BOX_FILTER=on load() raises so startup fails loudly.
+    filter_state = empty_box_filter.load()
+    if filter_state["enabled"]:
+        print(
+            f">>> [startup] empty-box filter: on "
+            f"(threshold {filter_state['threshold']}, "
+            f"{filter_state['parameters']:,} params, {filter_state['weights']})",
+            flush=True,
+        )
+    else:
+        print(
+            f">>> [startup] empty-box filter: off "
+            f"(mode={filter_state['mode']}, {filter_state['error'] or 'disabled'})",
+            flush=True,
+        )
 
     # Translation engine. In auto mode missing liblouis only logs a warning;
     # with TRANSLATION_ENGINE=liblouis a broken install fails startup loudly.
@@ -156,6 +175,7 @@ async def health_check():
             "machine": platform.machine(),
         },
         "translation": liblouis_translator.check_tables_snapshot(),
+        "empty_box_filter": empty_box_filter.status(),
     }
 
 
