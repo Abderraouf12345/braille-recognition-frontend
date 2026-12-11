@@ -2014,13 +2014,13 @@ class BrailleProcessor:
                 propagate_unsure_beliefs,
                 concentrated_recto.astype(np.float64),
                 neighbors_vertical, period * 2.1, neighbors_vertical_mid_p * 2.1,
-                neighbors_vertical_mid_p, 150, 0.6
+                neighbors_vertical_mid_p, 500, 0.6
             )
             f_lr = ex.submit(
                 propagate_lr_beliefs,
                 concentrated_recto.astype(np.float64),
                 neighbors_horizontal, far_neighbors_horizontal, period,
-                period * 2.1, neighbors_vertical_mid_p * 2.1, 100, 0.6
+                period * 2.1, neighbors_vertical_mid_p * 2.1, 400, 0.6
             )
             t_img, m_img, d_img, still_unsure_img = f_vertical.result()
             l_img, r_img, still_unsure_lr = f_lr.result()
