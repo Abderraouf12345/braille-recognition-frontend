@@ -1,5 +1,5 @@
 """
-Empty-box filter: flags Braille cells that hold no dots before the main model
+Empty-box filter: drops Braille cells that hold no dots before the main model
 runs, so blank boxes stop costing a prediction and stop producing stray cells.
 
 The network in ``backend/empty_box_filter.pth`` was trained outside this repo
@@ -10,15 +10,17 @@ CNN over a *whole cell* crop:
     ->  Flatten -> Dropout(0.2) -> Linear(64, 1)
 
 It returns a logit; ``sigmoid(logit)`` is the probability that the box holds a
-character, and ``p < threshold`` means "no dots".  The training crops are
-padded to 1.5x the cell width and 4/3x the cell height, so the runtime crop is
-expanded the same way (``PAD_X`` / ``PAD_Y``).  Dropping that padding loses
-roughly 8% of real characters, so the geometry below is not cosmetic.
+character, and ``p < threshold`` means "no dots".
 
-A flagged box is **not** deleted: it keeps its coordinates for line and spacing
-reconstruction and its six bits are forced to zero (U+2800), which is exactly
-what the notebook's cascade experiment does.  Callers therefore get a boolean
-"keep" mask aligned with the box list and apply it to the decoded bits.
+The runtime crop is the detected box itself.  ``final_boxes`` come out of the
+decoder as ``w = 2 * horizontal_pitch`` and ``h = 3 * vertical_pitch``, which is
+exactly the framing the dataset generator used for training (a cell padded by
+half a dot pitch on each side).  Adding extra padding here zooms out and makes
+real characters score as empty, so the crop must not be expanded.
+
+Flagged boxes are dropped before inference, like the notebook's cascade
+experiment: the line assembler then rebuilds the word spaces from the distance
+between the surviving boxes, and the overlay only draws real cells.
 
 Environment:
 
@@ -37,10 +39,10 @@ import logging
 import os
 import threading
 
-import cv2
 import numpy as np
 import torch
 import torch.nn as nn
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +58,6 @@ _MODE_CHOICES = (MODE_AUTO, MODE_ON, MODE_OFF)
 #: Filter input size, in the order the training notebook used: (width, height).
 INPUT_WIDTH = 64
 INPUT_HEIGHT = 96
-
-#: Training crops were padded by half a dot pitch on every side, i.e. the crop
-#: is 1.5x the cell width and 4/3x the cell height.
-PAD_X = 0.25
-PAD_Y = 1.0 / 6.0
 
 DEFAULT_THRESHOLD = 0.1
 DEFAULT_WEIGHTS = os.path.join(
@@ -243,10 +240,11 @@ def status() -> dict:
 # ── Cropping ─────────────────────────────────────────────────────────────────
 
 def crop_bounds(box: dict, image_shape: tuple) -> tuple[int, int, int, int] | None:
-    """Padded crop around a cell, clamped to the image.
+    """Crop of a detected cell, clamped to the image.
 
-    The padding reproduces the training crops; without it the filter rejects
-    real characters (about 8% of them) because the framing is too tight.
+    No padding is added: ``final_boxes`` are ``2 * horizontal_pitch`` wide and
+    ``3 * vertical_pitch`` tall, i.e. already the framing the filter was trained
+    on (the dataset generator padded a cell by half a pitch on each side).
     """
     height, width = image_shape[:2]
     x, y = int(box["x"]), int(box["y"])
@@ -254,19 +252,21 @@ def crop_bounds(box: dict, image_shape: tuple) -> tuple[int, int, int, int] | No
     if w <= 0 or h <= 0:
         return None
 
-    pad_x = int(round(w * PAD_X))
-    pad_y = int(round(h * PAD_Y))
-    x0 = max(0, x - pad_x)
-    y0 = max(0, y - pad_y)
-    x1 = min(width, x + w + pad_x)
-    y1 = min(height, y + h + pad_y)
+    x0 = max(0, x)
+    y0 = max(0, y)
+    x1 = min(width, x + w)
+    y1 = min(height, y + h)
     if x1 - x0 < 4 or y1 - y0 < 4:
         return None
     return x0, y0, x1, y1
 
 
 def build_patch(img1, img2, img3, box: dict) -> np.ndarray | None:
-    """Return the (3, 96, 64) uint8 filter input for one box, or ``None``."""
+    """Return the (3, 96, 64) uint8 filter input for one box, or ``None``.
+
+    The resize is PIL bicubic, matching the training notebook's
+    ``Image.fromarray(crop).resize((64, 96))``.
+    """
     bounds = crop_bounds(box, img1.shape)
     if bounds is None:
         return None
@@ -274,15 +274,15 @@ def build_patch(img1, img2, img3, box: dict) -> np.ndarray | None:
     try:
         return np.stack(
             [
-                cv2.resize(
-                    layer[y0:y1, x0:x1],
-                    (INPUT_WIDTH, INPUT_HEIGHT),
-                    interpolation=cv2.INTER_LINEAR,
+                np.array(
+                    Image.fromarray(np.ascontiguousarray(layer[y0:y1, x0:x1])).resize(
+                        (INPUT_WIDTH, INPUT_HEIGHT)
+                    )
                 )
                 for layer in (img1, img2, img3)
             ]
         )
-    except cv2.error:  # pragma: no cover - degenerate slice
+    except (ValueError, OSError):  # pragma: no cover - degenerate slice
         return None
 
 
@@ -328,6 +328,13 @@ def mask_from_probs(
         stats["guard_tripped"] = True
         return None, stats
     return keep, stats
+
+
+def select_boxes(boxes, keep) -> list:
+    """Return the kept boxes; ``keep is None`` means "no filtering"."""
+    if keep is None:
+        return list(boxes)
+    return [box for box, flag in zip(boxes, keep) if flag]
 
 
 def keep_mask(img1, img2, img3, boxes) -> np.ndarray | None:

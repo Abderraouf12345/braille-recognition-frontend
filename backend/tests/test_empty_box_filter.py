@@ -83,19 +83,19 @@ class ArchitectureTest(unittest.TestCase):
 # ── Cropping geometry ────────────────────────────────────────────────────────
 
 class CropGeometryTest(unittest.TestCase):
-    def test_padding_matches_training_crops(self):
-        # w=40 -> 10 px each side (1.5x width); h=60 -> 10 px each side (4/3x height)
-        bounds = ebf.crop_bounds({"x": 100, "y": 100, "w": 40, "h": 60}, (500, 500, 3))
-        self.assertEqual(bounds, (90, 90, 150, 170))
+    def test_crop_is_the_detected_box(self):
+        # Decoder boxes are already 2*pitch x 3*pitch, i.e. the training framing.
+        box = {"x": 100, "y": 100, "w": 40, "h": 60}
+        self.assertEqual(ebf.crop_bounds(box, (500, 500, 3)), (100, 100, 140, 160))
 
     def test_clamped_at_image_edges(self):
         self.assertEqual(
             ebf.crop_bounds({"x": 0, "y": 0, "w": 40, "h": 60}, (500, 500)),
-            (0, 0, 50, 70),
+            (0, 0, 40, 60),
         )
         self.assertEqual(
             ebf.crop_bounds({"x": 460, "y": 440, "w": 40, "h": 60}, (500, 500)),
-            (450, 430, 500, 500),
+            (460, 440, 500, 500),
         )
 
     def test_degenerate_boxes_are_rejected(self):
@@ -112,6 +112,30 @@ class CropGeometryTest(unittest.TestCase):
     def test_build_patch_skips_broken_boxes(self):
         layers = [np.zeros((50, 50), dtype=np.uint8) for _ in range(3)]
         self.assertIsNone(ebf.build_patch(*layers, {"x": 0, "y": 0, "w": 0, "h": 10}))
+
+
+class ReferenceParityTest(unittest.TestCase):
+    """The runtime crop must be byte-identical to the training notebook's."""
+
+    def test_patch_matches_notebook_resize(self):
+        from PIL import Image
+
+        rng = np.random.default_rng(7)
+        layers = [rng.integers(0, 256, (120, 160), dtype=np.uint8) for _ in range(3)]
+        box = {"x": 20, "y": 30, "w": 40, "h": 60}
+
+        patch = ebf.build_patch(*layers, box)
+        expected = np.stack(
+            [
+                np.array(
+                    Image.fromarray(layer[30:90, 20:60]).resize(
+                        (ebf.INPUT_WIDTH, ebf.INPUT_HEIGHT)
+                    )
+                )
+                for layer in layers
+            ]
+        )
+        np.testing.assert_array_equal(patch, expected)
 
 
 # ── Masking ──────────────────────────────────────────────────────────────────
@@ -150,6 +174,17 @@ class MaskTest(unittest.TestCase):
         self.assertFalse(stats["guard_tripped"])
         self.assertEqual(int((~keep).sum()), 10)
 
+    def test_select_boxes_drops_flagged_cells_and_keeps_order(self):
+        boxes = [{"x": i} for i in range(4)]
+        keep = np.array([True, False, True, False])
+        self.assertEqual(ebf.select_boxes(boxes, keep), [{"x": 0}, {"x": 2}])
+
+    def test_select_boxes_without_filter_keeps_everything(self):
+        boxes = [{"x": 0}, {"x": 1}]
+        selected = ebf.select_boxes(boxes, None)
+        self.assertEqual(selected, boxes)
+        self.assertIsNot(selected, boxes)
+
 
 # ── keep_mask integration with a stubbed scorer ─────────────────────────────
 
@@ -172,7 +207,7 @@ class KeepMaskTest(_EnvMixin, unittest.TestCase):
         ebf._model = None
         self.assertIsNone(ebf.keep_mask(None, None, None, self._boxes(3)))
 
-    def test_flagged_boxes_are_masked(self):
+    def test_flagged_boxes_get_a_false_keep_flag(self):
         ebf.build_patch = lambda *args: np.zeros((3, ebf.INPUT_HEIGHT, ebf.INPUT_WIDTH), np.uint8)
         ebf.score = lambda patches: np.array([0.9, 0.02, 0.8])
         keep = ebf.keep_mask(None, None, None, self._boxes(3))
@@ -187,6 +222,60 @@ class KeepMaskTest(_EnvMixin, unittest.TestCase):
         ebf.build_patch = lambda *args: np.zeros((3, ebf.INPUT_HEIGHT, ebf.INPUT_WIDTH), np.uint8)
         ebf.score = lambda patches: np.full(len(patches), 0.001)
         self.assertIsNone(ebf.keep_mask(None, None, None, self._boxes(ebf.MIN_BOXES_FOR_GUARD + 5)))
+
+
+# ── Processor integration ───────────────────────────────────────────────────
+
+class ProcessorIntegrationTest(unittest.TestCase):
+    """Flagged boxes must not reach the decoder, the cache or the overlay."""
+
+    def setUp(self) -> None:
+        from core import processor
+
+        self.processor = processor
+        self._cache = dict(processor._last_inference_cache)
+
+    def tearDown(self) -> None:
+        self.processor._last_inference_cache.update(self._cache)
+
+    def test_flagged_boxes_are_dropped_before_inference(self):
+        from unittest import mock
+
+        import torch
+        import torch.nn as nn
+
+        class AllDots(nn.Module):
+            def forward(self, x):
+                return x.mean(dim=(1, 2, 3)).unsqueeze(1).expand(-1, 6)
+
+        height, width = 200, 400
+        layers = [np.full((height, width), 200, np.uint8) for _ in range(3)]
+        boxes = [{"x": x, "y": 60, "w": 40, "h": 60} for x in (40, 90, 160)]
+        keep = np.array([True, False, True], dtype=bool)
+
+        with mock.patch.object(
+            self.processor.empty_box_filter, "keep_mask", return_value=keep
+        ) as keep_mask:
+            braille, _, overlay = self.processor.get_braille_text_content_ultra_fast(
+                *layers,
+                boxes,
+                AllDots(),
+                torch.device("cpu"),
+                np.zeros((height, width, 3), np.uint8),
+                nv_dist=20,
+                h_period=50,
+                line_gap=200,
+                language="raw",
+            )
+
+        keep_mask.assert_called_once()
+        self.assertEqual(len(keep_mask.call_args.args[3]), 3)
+
+        decoded = self.processor._last_inference_cache["decoded_items"]
+        self.assertEqual([item["x"] for item in decoded], [40, 160])
+        self.assertNotIn(90, [item["x"] for item in decoded])
+        self.assertEqual(braille.count("\u283f"), 2)
+        self.assertTrue(overlay.startswith("data:image/jpeg;base64,"))
 
 
 # ── Configuration and lifecycle ──────────────────────────────────────────────

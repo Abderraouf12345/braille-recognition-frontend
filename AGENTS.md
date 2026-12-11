@@ -48,10 +48,11 @@ Backend (from `backend/`):
   tracked (`!*.pth` in `.gitignore`).
 - Empty-box filter: `core/empty_box_filter.py` + `backend/empty_box_filter.pth`
   (60,753 params, trained in `empty_box_filter_(2).ipynb`) scores every detected box for
-  "holds dots" and forces dotless cells to U+2800 **without deleting the box**, so line
-  spacing and the overlay keep their geometry. It receives a **padded** crop (1.5x width,
-  4/3x height) because that is how the training crops were framed; a tight crop wrongly
-  drops ~8% of characters. Env: `EMPTY_BOX_FILTER=auto|on|off` (default `auto`),
+  "holds dots" and **drops** dotless cells before inference, so they never reach the main
+  model, the line assembler or the overlay. The crop is the detected box as-is: decoder
+  boxes are already `2*horizontal_pitch` x `3*vertical_pitch`, the same framing the
+  training generator produced, so extra padding must not be added.
+  Env: `EMPTY_BOX_FILTER=auto|on|off` (default `auto`),
   `EMPTY_BOX_FILTER_PATH`, `EMPTY_BOX_FILTER_THRESHOLD` (default `0.1`, chosen on
   validation); `on` fails startup when the weights are unusable. `GET /health` reports
   `empty_box_filter` (enabled, threshold, parameters, `last_page`). Pages where >92% of
